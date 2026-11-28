@@ -106,9 +106,12 @@ const mk = (tag, css, text) => {
  * @param {string} o.placeholder
  * @param {'landing' | 'return' | 'arrival'} o.reference  Point the combined
  *   summary line below the chips measures from ("… before/after landing|return|arrival").
+ * @param {{ tag: string, title: string }} [o.firstAfter]  Tag the chip with the
+ *   SMALLEST positive offset (fleet-save: that time is also when the
+ *   landed-fleet reminder rings — see domain/galaxyScanConfig.deriveFsGuardian).
  * @returns {OffsetEditor}
  */
-const makeOffsetEditor = ({ idBase, signed, previewLong, placeholder, reference }) => {
+const makeOffsetEditor = ({ idBase, signed, previewLong, placeholder, reference, firstAfter }) => {
   // The container IS the wrapping chip row; the "Add" chip is its last child so
   // setFromString can clear the value chips without disturbing it.
   const wrap = mk('div', 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;');
@@ -177,6 +180,35 @@ const makeOffsetEditor = ({ idBase, signed, previewLong, placeholder, reference 
       if (sec !== null && (signed || sec >= 0)) secs.push(sec);
     }
     summary.textContent = summarizeSchedule(secs, reference);
+    markFirstAfter();
+  };
+
+  /**
+   * Move the `firstAfter` tag onto the chip with the smallest positive offset
+   * (none when the list has no after-time yet — saving puts the default back).
+   */
+  const markFirstAfter = () => {
+    if (!firstAfter) return;
+    /** @type {HTMLElement | null} */
+    let best = null;
+    let bestSec = Infinity;
+    for (const r of /** @type {HTMLElement[]} */ ([...wrap.querySelectorAll('.oge-offset-row')])) {
+      const sec = parseDuration(/** @type {HTMLInputElement} */ (r.querySelector('.oge-offset-input')).value.trim());
+      if (sec !== null && sec > 0 && sec < bestSec) { best = r; bestSec = sec; }
+    }
+    for (const r of /** @type {HTMLElement[]} */ ([...wrap.querySelectorAll('.oge-offset-row')])) {
+      const on = r === best;
+      r.classList.toggle('oge-offset-first-after', on);
+      const tag = r.querySelector('.oge-offset-tag');
+      if (on && !tag) {
+        const t = mk('span', undefined, firstAfter.tag);
+        t.className = 'oge-offset-tag';
+        t.title = firstAfter.title;
+        r.insertBefore(t, r.firstChild);
+      } else if (!on && tag) {
+        tag.remove();
+      }
+    }
   };
 
   return {
@@ -505,6 +537,10 @@ export const installAlarmClockConfig = ({ getUniverseId }) => {
 
   const fsEditor = makeOffsetEditor({
     idBase: 'remCfgFsOffsets',
+    firstAfter: {
+      tag: 'FR',
+      title: 'Also the Fleet reminder: once this fleet has landed, the phone rings at this time unless you snooze or cancel it on the in-game button.',
+    },
     signed: true,
     previewLong: humanizeOffset,
     placeholder: '-10m',
@@ -587,7 +623,7 @@ export const installAlarmClockConfig = ({ getUniverseId }) => {
   paneGrid(fsPane, [
     cell('Min ships', [thresholdInput], { tail: 'make a fleet-save' }),
     cell('Min flight', [minFlightInput], { tail: 'to count · 0 = any' }),
-    cell('Times', [fsEditor.element], { grow: true, note: 'around landing: − before, 0 at, + after · one after landing is always kept' }),
+    cell('Times', [fsEditor.element], { grow: true, note: 'around landing: − before, 0 at, + after · FR = also the Fleet reminder, always kept' }),
     cell('Message', [fsTplEditor.element], { grow: true }),
   ]);
 

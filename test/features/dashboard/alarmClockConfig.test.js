@@ -450,3 +450,32 @@ describe('AlarmClock message templates', () => {
     expect(/** @type {any} */ (store.get(ALARM_CLOCK_KEY)).templates.fleetSave.body).toBe('FS: {label}');
   });
 });
+
+describe('Fleet-save Times — the FR tag', () => {
+  /** Values of the chips carrying the FR tag. */
+  const tagged = () => [...document.querySelectorAll('#remCfgFsOffsets .oge-offset-row')]
+    .filter((r) => r.querySelector('.oge-offset-tag'))
+    .map((r) => /** @type {HTMLInputElement} */ (r.querySelector('.oge-offset-input')).value);
+
+  it('marks the FIRST after-landing time — the one the Fleet reminder rings at', async () => {
+    store.set(CFG_KEY, { fsOffsets: '-10m, 0m, 20m, 40m' });
+    install().refresh();
+    await flush();
+    expect(tagged()).toEqual(['20m']);
+    expect(document.querySelector('#remCfgFsOffsets .oge-offset-tag')?.textContent).toBe('FR');
+  });
+
+  it('moves with the edits', async () => {
+    store.set(CFG_KEY, { fsOffsets: '0m, 20m' });
+    install().refresh();
+    await flush();
+    setEditor('remCfgFsOffsets', ['0m', '30m', '5m']);
+    expect(tagged()).toEqual(['5m']);
+  });
+
+  it('the other schedule editors carry no tag', async () => {
+    install().refresh();
+    await flush();
+    expect(document.querySelectorAll('#remCfgWaveEditor .oge-offset-tag, #remCfgAdhocOffsets .oge-offset-tag')).toHaveLength(0);
+  });
+});
