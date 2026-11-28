@@ -489,7 +489,7 @@ const resolveNtfyToken = async (configToken) => {
  *   than the clearing must not bring it back.
  * @param {number} now             Epoch SECONDS, injected by the caller.
  * @param {string} universeId      OGame server id; ntfy push title prefix.
- * @returns {Promise<{ ok: boolean, reason?: string, changed?: boolean, scheduled?: number, cancelled?: number, fleetSave?: FleetSaveAlarmClock[], landings?: LandedFleetSave[], failedKinds?: Record<string, string> }>}
+ * @returns {Promise<{ ok: boolean, reason?: string, changed?: boolean, scheduled?: number, cancelled?: number, fleetSave?: FleetSaveAlarmClock[], landings?: LandedFleetSave[], failedKinds?: Record<string, string>, guardianRings?: Record<string, number> }>}
  *   `failedKinds` maps each notification kind whose pushes could NOT be
  *   queued this round to a short reason — the caller surfaces it in game
  *   (see `state/ntfyHealth.js`). Empty when everything queued.
@@ -790,7 +790,10 @@ export const syncAlarmClock = async (config, dom, now, universeId) => {
   };
   const changed = !sameState(local, next);
   await mirrorForPreview(universeId, next, ntfyToken);
-  return { ok: true, changed, scheduled, cancelled, fleetSave, landings, failedKinds };
+  /** @type {Record<string, number>} bodyKey → when its reminder rings */
+  const guardianRings = {};
+  for (const w of wanted.fr) guardianRings[w.key] = w.anchor + (w.plan[0] ?? 0);
+  return { ok: true, changed, scheduled, cancelled, fleetSave, landings, failedKinds, guardianRings };
 };
 
 /**

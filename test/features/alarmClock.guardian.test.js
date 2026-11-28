@@ -160,9 +160,10 @@ describe('installGuardian — label', () => {
     installGuardian({});
     const lines = lastBtn().paintLines.mock.calls.at(-1)[1];
     const texts = lines.map(/** @param {{ text: string }} l */ (l) => l.text);
-    expect(texts).toContain('You here?');
+    // What happens (the ring time), where, and what a tap / hold does.
+    expect(texts[0]).toMatch(/^(Rings|Rang) [0-9]/);
     expect(texts).toContain('4:115:8');
-    expect(texts).toContain('(hold to skip)');
+    expect(texts.at(-1)).toContain('hold cancel');
   });
 
   it('summarises the overflow as "coords +N" for multiple bare fleets', () => {
@@ -245,7 +246,7 @@ describe('installGuardian — active-body gate (on fleetdispatch)', () => {
     expect(paintedTexts()).toContain('Fleet save');
   });
 
-  it("a DIFFERENT body's fleetdispatch reads as away: 'You here?', and the tap ACKS instead of saving", () => {
+  it("a DIFFERENT body's fleetdispatch reads as away (no 'Fleet save'), and the tap ACKS instead of saving", () => {
     location.search = '?page=ingame&component=fleetdispatch';
     setBodyMeta('2:2:2', 'planet'); // standing on planet B's fleet page
     const ack = vi.fn();
@@ -255,7 +256,7 @@ describe('installGuardian — active-body gate (on fleetdispatch)', () => {
     });
     readFleetReminders.mockReturnValue([landed({ bodyKey: '1:2:3:1' })]);
     installGuardian({ ack });
-    expect(paintedTexts()).toContain('You here?');
+    expect(paintedTexts()[0]).toMatch(/^(Rings|Rang) [0-9]/); // the "away" face, not 'Fleet save'
 
     // First tap = ACK only — it must NOT drive a fleet-save from planet B.
     zone().onTap();
@@ -273,7 +274,7 @@ describe('installGuardian — active-body gate (on fleetdispatch)', () => {
     setBodyMeta('1:2:3', 'moon'); // we're on the MOON at those coords
     readFleetReminders.mockReturnValue([landed({ bodyKey: '1:2:3:1' })]);
     installGuardian({});
-    expect(paintedTexts()).toContain('You here?');
+    expect(paintedTexts()[0]).toMatch(/^(Rings|Rang) [0-9]/); // the "away" face, not 'Fleet save'
   });
 });
 

@@ -71,6 +71,7 @@ import { writeNtfyHealth } from '../../state/ntfyHealth.js';
 import { readFsSendHints } from '../../state/fsSendHints.js';
 import { syncAlarmClock, ALARM_CLOCK_NTFY_TOKEN_KEY, isValidNtfyToken } from '../../sync/alarmClock.js';
 import { parseUniverseId } from '../../lib/universeId.js';
+import { writeFleetReminderRings } from '../../state/fleetReminderRings.js';
 import { debounce } from '../../lib/debounce.js';
 import { logger } from '../../lib/logger.js';
 import { safeLS, chromeStore } from '../../lib/storage.js';
@@ -509,6 +510,9 @@ export const installAlarmClockProducer = (opts = {}) => {
         // on EVERY successful sync — an empty map clears a stale alarm, so a
         // transient failure heals by itself instead of nagging.
         writeNtfyHealth(res.failedKinds ?? {}, now);
+        // When each landed-fleet reminder rings — the Fleet reminder button
+        // shows it. Written before the event below, which repaints the button.
+        writeFleetReminderRings({ phone: true, rings: res.guardianRings ?? {} });
         document.dispatchEvent(new CustomEvent(ALARM_CLOCK_SYNCED_EVENT));
         lastSig = sig;
         safeLS.set(sigKeyFor(universeId), sig);
@@ -530,6 +534,12 @@ export const installAlarmClockProducer = (opts = {}) => {
         // token configured) is permanent until the player sets one — the
         // settings subscriber forces that run, so no timer for it.
         pendingForce = true;
+        if (res.reason === 'no-ntfy-token') {
+          // No channel to the phone at all — the button must say so, not
+          // promise a ring that cannot come.
+          writeFleetReminderRings({ phone: false, rings: {} });
+          document.dispatchEvent(new CustomEvent(ALARM_CLOCK_SYNCED_EVENT));
+        }
         if (res.reason !== 'no-ntfy-token') {
           logger.warn(`alarmClock: sync not applied (${res.reason ?? 'unknown'}), will retry`);
           scheduleRetry();

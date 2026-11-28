@@ -33,7 +33,9 @@
 //
 // @see ../../state/fleetReminders.js — the unified watch set.
 
-import { EVENT_BOX_LOADED_EVENT, FLEET_REMINDER_CHANGED_EVENT } from '../../lib/ogeEvents.js';
+import {
+  EVENT_BOX_LOADED_EVENT, FLEET_REMINDER_CHANGED_EVENT, ALARM_CLOCK_SYNCED_EVENT,
+} from '../../lib/ogeEvents.js';
 import { GAME } from '../../lib/gameDom.js';
 import { denseCoords, bodyKey as toBodyKey } from '../../domain/bodies.js';
 import { readCurrentBody } from '../shared/currentBody.js';
@@ -47,6 +49,8 @@ import { OWNER_FS } from '../../domain/fleetOwnership.js';
 import { settingsStore } from '../../state/settings.js';
 import { galaxyScanConfigStore } from '../../state/galaxyScanConfig.js';
 import { readFleetReminders } from '../../state/fleetReminders.js';
+import { readFleetReminderRings, setFleetReminderRing } from '../../state/fleetReminderRings.js';
+import { guardianFace } from './guardianFace.js';
 
 /** OG-E's own button id (not a game contract). */
 const BTN_ID = 'oge-guardian-btn';
@@ -134,36 +138,78 @@ const currentBodyKey = () => {
   return b ? toBodyKey(`${b.galaxy}:${b.system}:${b.position}`, b.type) : '';
 };
 
+/** Seconds between a landing (or a tap) and the phone ringing. */
+const ringIntervalSec = () =>
+  Math.max(60, (galaxyScanConfigStore.get().guardianIntervalMin || 10) * 60);
+
+/** HH:MM of an epoch-seconds time, in the player's locale. @param {number} t */
+const clockOf = (t) =>
+  new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
 /**
- * Repaint the idle button face. OG-E does NOT watch the game — this button is
- * here only because YOU landed a fleet yourself. The primary word splits by
- * context: away from a BARE body's fleetdispatch it's "You here?" (a tap there
- * only confirms you're present + snoozes — it never yanks you away); on a bare
- * body's own fleetdispatch it's the actionable "Fleet save". A fleetdispatch
- * page of some OTHER body counts as "away" — the tap there won't save (see
- * handleGuardianTap's active-body gate), so the label must not promise it.
- * Subtitle = landing coords (`+n` for extras); hint = hold-to-dismiss.
+ * The body's NAME from the planet list (moon: the moon icon's `alt`), or its
+ * coords when it can't be read. @param {BareFleet} t
  */
-const paint = () => {
-  if (!btn || bare.length === 0) return;
-  const t = bare[0];
-  const sub = bare.length > 1 ? `${t.coords} +${bare.length - 1}` : t.coords;
-  const onBareDispatch =
-    location.search.includes('component=fleetdispatch') &&
-    bare.some((b) => b.bodyKey === currentBodyKey());
-  btn.paintLines('g', labelLines({
-    main: onBareDispatch ? 'Fleet save' : 'You here?',
-    sub,
-    hint: '(hold to skip)',
-  }));
+const bodyName = (t) => {
+  for (const row of document.querySelectorAll(GAME.SMALL_PLANET)) {
+    if (denseCoords(row.querySelector(GAME.PLANET_KOORDS)?.textContent) !== t.coords) continue;
+    const moon = t.type === 3
+      ? row.querySelector(`${GAME.MOON_LINK} img`)?.getAttribute('alt')?.trim()
+      : '';
+    return moon || row.querySelector(GAME.PLANET_NAME)?.textContent?.trim() || t.coords;
+  }
+  return t.coords;
 };
 
 /**
- * ACK confirmed → you snoozed it by being here; invite the second (navigating)
- * tap. @param {{ coords: string }} t
+ * Which face the button wears between taps. `idle` is re-derived on every
+ * paint (it splits into "on that body's fleet page" vs elsewhere); the others
+ * are set by the tap flow and hold until it moves on.
+ *
+ * @typedef {'idle' | 'acked' | 'ready' | 'sent' | 'busy' | 'fsOff'} FaceMode
  */
-const paintAcked = (t) =>
-  btn?.paintLines('g', labelLines({ main: 'Snoozed', sub: t.coords, hint: 'tap → save' }));
+/** @type {FaceMode} */
+let faceMode = 'idle';
+/** Whether the "you've gone quiet" pulse is showing (see pulseTick). */
+let pulsing = false;
+
+/**
+ * Paint the button. OG-E does NOT watch the game — this button is here only
+ * because YOU landed a fleet yourself. Every face says what happens (when the
+ * phone rings), where, and what a tap or a hold does (see ./guardianFace.js).
+ * On a bare body's own fleet page the tap is the actionable "Fleet save"; a
+ * fleet page of some OTHER body counts as "away" — the tap there won't save
+ * (see handleGuardianTap's active-body gate), so the label must not promise it.
+ *
+ * @param {BareFleet} [target]  The body the face is about (default: the first).
+ */
+const paint = (target) => {
+  if (!btn || bare.length === 0) return;
+  const t = target ?? bare[0];
+  const onBareDispatch =
+    location.search.includes('component=fleetdispatch') &&
+    bare.some((b) => b.bodyKey === currentBodyKey());
+  const store = readFleetReminderRings();
+  const interval = ringIntervalSec();
+  btn.paintLines('g', labelLines(guardianFace({
+    mode: faceMode === 'idle' && onBareDispatch ? 'onBody' : faceMode,
+    name: bodyName(t),
+    extra: bare.length - 1,
+    // Before the first sync has reported, the ring time follows from the landing.
+    ringAt: store.rings[t.bodyKey] ?? (t.landedAt ? t.landedAt + interval : 0),
+    now: Math.floor(Date.now() / 1000),
+    intervalSec: interval,
+    phone: store.phone,
+    pulsing,
+    clock: clockOf,
+  })));
+};
+
+/** Set the face and paint it. @param {FaceMode} mode @param {BareFleet} [target] */
+const paintMode = (mode, target) => {
+  faceMode = mode;
+  paint(target);
+};
 
 /**
  * Re-evaluate the pulse. ON once we've gone the configured ACK interval with no
@@ -181,7 +227,13 @@ const pulseTick = () => {
   const elapsed = now - activeAt;
   const interval = ackIntervalSec();
   btn.setProgress(Math.min(elapsed / interval, 1));
-  setFabModuleAlert('guard', elapsed >= interval);
+  const quiet = elapsed >= interval;
+  setFabModuleAlert('guard', quiet);
+  // The pulse has its own words ("Still here?"), and a ring time that has
+  // passed must flip "Rings" to "Rang" — so the idle face is repainted on
+  // every tick rather than only when something is tapped.
+  pulsing = quiet;
+  if (faceMode === 'idle') paint();
 };
 
 /**
@@ -195,6 +247,9 @@ const pulseTick = () => {
 const ackPresence = (t) => {
   activeAt = Math.floor(Date.now() / 1000);
   ackFn(t.bodyKey);
+  // Show the new ring time at once; the sync that follows confirms it.
+  setFleetReminderRing(t.bodyKey, activeAt + ringIntervalSec());
+  pulsing = false;
   setFabModuleAlert('guard', false);
   btn?.setProgress(0);
 };
@@ -215,19 +270,6 @@ const dismissPrimary = () => {
   refresh();
 };
 
-/** "Wait…" while AGR's routine is being driven. */
-const paintBusy = () =>
-  btn?.paintLines('g', labelLines({ main: 'Wait…', sub: bare[0]?.coords, hint: '' }));
-/** Prepared → invite the second tap. @param {{ coords: string }} t */
-const paintReady = (t) =>
-  btn?.paintLines('g', labelLines({ main: 'Send FS', sub: t.coords, hint: '' }));
-/** Dispatched. @param {{ coords: string }} t */
-const paintSent = (t) =>
-  btn?.paintLines('g', labelLines({ main: 'Saved', sub: t.coords, hint: '' }));
-/** AGR's fleet-save routine is disabled — tell the user where to enable it. */
-const paintFsOff = () =>
-  btn?.paintLines('g', labelLines({ main: 'FS off', sub: 'enable Fleet', hint: 'Save in AGR' }));
-
 /**
  * The two-step flow used whenever the tap can NOT fleet-save right here
  * (off fleetdispatch, or on the WRONG body's fleetdispatch), so the pulse
@@ -245,12 +287,12 @@ const ackOrNavigate = (t) => {
   }
   ackPresence(t);
   navArmed = true;
-  paintAcked(t);
+  paintMode('acked', t);
   if (navTimer) clearTimeout(navTimer);
   navTimer = setTimeout(() => {
     navTimer = null;
     navArmed = false;
-    paint();
+    paintMode('idle');
   }, 5000);
 };
 
@@ -295,7 +337,7 @@ const handleGuardianTap = async () => {
     if (document.querySelector(GAME.FD_DISPATCH) && document.getElementById(GAME.AGO_FLEET2_MAIN)) {
       const r = dispatchPrepared({ owner: OWNER_FS });
       if (r === 'sent') {
-        paintSent(target);
+        paintMode('sent', target);
         dismissFn(target.bodyKey); // saved → clear the reminder
       }
       return; // 'foreign' / 'notReady' → leave the form be; the player can retry
@@ -303,7 +345,7 @@ const handleGuardianTap = async () => {
     // Phase 2 — click AGR's fleet-save routine and wait for the transition.
     // Fleet save has no expedition-style "no ships" check states, so don't
     // require `ago_routine_check_3` — clicking routine 6 when present is enough.
-    paintBusy();
+    paintMode('busy', target);
     // Grey the working state like every other FAB (fill + label + logo to .5,
     // rim kept) instead of leaving "Wait…" at full strength — routed through the
     // shared setDim so it matches sendExpedition's lock. Cleared on every exit in
@@ -315,9 +357,9 @@ const handleGuardianTap = async () => {
       owner: OWNER_FS,
       requireCheckReady: false,
     });
-    if (state === 'prepared') paintReady(target);
-    else if (state === 'routineOff') paintFsOff();
-    else paint(); // 'timeout' → idle face
+    if (state === 'prepared') paintMode('ready', target);
+    else if (state === 'routineOff') paintMode('fsOff', target);
+    else paintMode('idle'); // 'timeout' → idle face
   } finally {
     busy = false;
     btn?.setDim('g', false);
@@ -391,6 +433,9 @@ const refresh = () => {
   render();
 };
 
+/** Repaint after a sync — only the idle face; a send in progress keeps its own. */
+const onSynced = () => { if (faceMode === 'idle') paint(); };
+
 /** @type {(() => void) | null} */
 let installed = null;
 
@@ -427,10 +472,15 @@ export const installGuardian = ({ dismiss, ack } = {}) => {
   // should arm/disarm the guardian at once, not wait for the next event-box
   // load (the chip rides the same fleetdispatch page).
   document.addEventListener(FLEET_REMINDER_CHANGED_EVENT, refresh);
+  // A finished sync may have moved a ring time (this tap, or another device's).
+  document.addEventListener(ALARM_CLOCK_SYNCED_EVENT, onSynced);
   refresh();
   installed = () => {
     document.removeEventListener(EVENT_BOX_LOADED_EVENT, refresh);
     document.removeEventListener(FLEET_REMINDER_CHANGED_EVENT, refresh);
+    document.removeEventListener(ALARM_CLOCK_SYNCED_EVENT, onSynced);
+    faceMode = 'idle';
+    pulsing = false;
     unsubSettings();
     if (unsubClock) {
       unsubClock();
