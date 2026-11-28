@@ -330,6 +330,14 @@ rule; each send is still their own individual act.
   planet list). The `friendly` mark alone also covers an ally's fleet flying to
   the player, so it is not enough on its own. Waves are the player's own
   expedition returns (`src/domain/waves.js`).
+- **Pushing an alarm back is the player's act too.** A landed-fleet alarm
+  that is due (its last quarter, or already rang) is moved to "now + interval"
+  only by the player: a tap on the button, or loading a game page with the tab
+  visible — once per page load (`snoozeIfDue` / `applyPresence` in
+  `src/features/alarmClock/guardian.js`, rule in `guardianFace.js`). The
+  game's own event-box refreshes never trigger it, and an open tab the player
+  walked away from pushes nothing back, so the alarm rings within one interval
+  of the player leaving. In between, the button only repaints itself.
 - **Why the event list and not the Send click.** The reminder is set when the
   game shows the sent fleet in the event list on the player's next page, not
   inside the click on "Send fleet". Functionally it is the same moment — the

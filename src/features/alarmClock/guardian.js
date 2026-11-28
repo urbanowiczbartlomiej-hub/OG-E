@@ -50,7 +50,7 @@ import { settingsStore } from '../../state/settings.js';
 import { galaxyScanConfigStore } from '../../state/galaxyScanConfig.js';
 import { readFleetReminders } from '../../state/fleetReminders.js';
 import { readFleetReminderRings, setFleetReminderRing } from '../../state/fleetReminderRings.js';
-import { guardianFace } from './guardianFace.js';
+import { guardianFace, snoozeDue, ringProgress } from './guardianFace.js';
 
 /** OG-E's own button id (not a game contract). */
 const BTN_ID = 'oge-guardian-btn';
@@ -82,22 +82,12 @@ let ackFn = /** @type {(bodyKey: string) => void} */ (() => {});
 let fabSize = 56;
 /** Guard against re-entrant taps while a fleet-save send is in flight. */
 let busy = false;
-/**
- * Epoch SECONDS of the current page's load — our presence proxy. Any page reload
- * re-inits this module (back to "now"); an ack tap also resets it. The pulse
- * arms once `now - activeAt` crosses the configured ACK interval.
- */
-let activeAt = Math.floor(Date.now() / 1000);
 /** Whether the NEXT off-fleetdispatch tap should navigate (armed by a prior ack). */
 let navArmed = false;
 /** The pulse poll subscription — lives only while the button is mounted. */
 let unsubClock = /** @type {(() => void) | null} */ (null);
 /** Timer that disarms the two-step navigation and repaints to the idle face. */
 let navTimer = /** @type {ReturnType<typeof setTimeout> | null} */ (null);
-
-/** Configured "minutes idle before pulsing for an ACK", in seconds (min 60). */
-const ackIntervalSec = () =>
-  Math.max(60, (galaxyScanConfigStore.get().guardianAckIntervalMin || 3) * 60);
 
 /**
  * Navigate to the bare fleet's body's FLEET-DISPATCH page (ready to re-save) via
@@ -170,8 +160,21 @@ const bodyName = (t) => {
  */
 /** @type {FaceMode} */
 let faceMode = 'idle';
-/** Whether the "you've gone quiet" pulse is showing (see pulseTick). */
-let pulsing = false;
+/** The `acked` face only: the tap that armed it also pushed the alarm back. */
+let ackSnoozed = false;
+/** Bodies already given their one page-load look (see applyPresence). */
+/** @type {Set<string>} */
+const seenThisPage = new Set();
+
+/**
+ * When the phone rings for this body: what the last sync found in the queue,
+ * or — before any sync has reported — what follows from the landing.
+ *
+ * @param {BareFleet} t
+ * @returns {number} Epoch seconds (0 = unknown).
+ */
+const ringOf = (t) =>
+  readFleetReminderRings().rings[t.bodyKey] ?? (t.landedAt ? t.landedAt + ringIntervalSec() : 0);
 
 /**
  * Paint the button. OG-E does NOT watch the game — this button is here only
@@ -189,18 +192,15 @@ const paint = (target) => {
   const onBareDispatch =
     location.search.includes('component=fleetdispatch') &&
     bare.some((b) => b.bodyKey === currentBodyKey());
-  const store = readFleetReminderRings();
-  const interval = ringIntervalSec();
   btn.paintLines('g', labelLines(guardianFace({
     mode: faceMode === 'idle' && onBareDispatch ? 'onBody' : faceMode,
     name: bodyName(t),
     extra: bare.length - 1,
-    // Before the first sync has reported, the ring time follows from the landing.
-    ringAt: store.rings[t.bodyKey] ?? (t.landedAt ? t.landedAt + interval : 0),
+    ringAt: ringOf(t),
     now: Math.floor(Date.now() / 1000),
-    intervalSec: interval,
-    phone: store.phone,
-    pulsing,
+    intervalSec: ringIntervalSec(),
+    phone: readFleetReminderRings().phone,
+    snoozed: ackSnoozed,
     clock: clockOf,
   })));
 };
@@ -212,9 +212,11 @@ const paintMode = (mode, target) => {
 };
 
 /**
- * Re-evaluate the pulse. ON once we've gone the configured ACK interval with no
- * page reload or ack (the player seems parked while a fleet sits bare); OFF
- * otherwise. Visibility-gated by the shared clock, so a hidden tab never pulses.
+ * Tick: the rim fills until the alarm is DUE (the last quarter before it
+ * rings), then the button pulses — from that moment a tap pushes the alarm
+ * back, and it keeps pulsing after the ring. Visibility-gated by the shared
+ * clock, so a hidden tab never pulses.
+ * Purely visual: nothing is read from the game or sent anywhere here.
  *
  * @returns {void}
  */
@@ -223,35 +225,49 @@ const pulseTick = () => {
     setFabModuleAlert('guard', false);
     return;
   }
-  const now = Math.floor(Date.now() / 1000);
-  const elapsed = now - activeAt;
-  const interval = ackIntervalSec();
-  btn.setProgress(Math.min(elapsed / interval, 1));
-  const quiet = elapsed >= interval;
-  setFabModuleAlert('guard', quiet);
-  // The pulse has its own words ("Still here?"), and a ring time that has
-  // passed must flip "Rings" to "Rang" — so the idle face is repainted on
-  // every tick rather than only when something is tapped.
-  pulsing = quiet;
+  const t = bare[0];
+  const timing = { ringAt: ringOf(t), now: Math.floor(Date.now() / 1000), intervalSec: ringIntervalSec() };
+  btn.setProgress(ringProgress(timing));
+  setFabModuleAlert('guard', snoozeDue(timing));
+  // "Rings" must turn into "Still here?" and then "Rang" as time passes.
   if (faceMode === 'idle') paint();
 };
 
 /**
- * The light "I'm here" ack: reset the presence clock (silences the pulse) and
- * snooze the body's ntfy push by the interval — WITHOUT leaving the page. Used by
- * the first off-fleetdispatch tap; the second tap then navigates.
+ * Push this body's phone alarm back to "now + interval" — if it is DUE (last
+ * quarter before it rings, or already rang; see ./guardianFace.js). Returns
+ * whether it did. Costs one ntfy message, which is why it is not done earlier.
  *
  * @param {BareFleet} t
- * @returns {void}
+ * @returns {boolean}
  */
-const ackPresence = (t) => {
-  activeAt = Math.floor(Date.now() / 1000);
+const snoozeIfDue = (t) => {
+  const now = Math.floor(Date.now() / 1000);
+  const interval = ringIntervalSec();
+  if (!readFleetReminderRings().phone) return false;
+  if (!snoozeDue({ ringAt: ringOf(t), now, intervalSec: interval })) return false;
   ackFn(t.bodyKey);
   // Show the new ring time at once; the sync that follows confirms it.
-  setFleetReminderRing(t.bodyKey, activeAt + ringIntervalSec());
-  pulsing = false;
+  setFleetReminderRing(t.bodyKey, now + interval);
   setFabModuleAlert('guard', false);
-  btn?.setProgress(0);
+  return true;
+};
+
+/**
+ * The player just loaded a game page: that is presence, so each body's alarm
+ * gets ONE look for this page (the same rule as a tap). Never repeated on the
+ * game's own event-box refreshes, and never while the tab is hidden — an open
+ * tab the player walked away from pushes nothing back.
+ *
+ * @returns {void}
+ */
+const applyPresence = () => {
+  if (document.hidden) return;
+  for (const t of bare) {
+    if (seenThisPage.has(t.bodyKey)) continue;
+    seenThisPage.add(t.bodyKey);
+    snoozeIfDue(t);
+  }
 };
 
 /**
@@ -285,13 +301,14 @@ const ackOrNavigate = (t) => {
     navigateToBody(t);
     return;
   }
-  ackPresence(t);
+  ackSnoozed = snoozeIfDue(t);
   navArmed = true;
   paintMode('acked', t);
   if (navTimer) clearTimeout(navTimer);
   navTimer = setTimeout(() => {
     navTimer = null;
     navArmed = false;
+    ackSnoozed = false;
     paintMode('idle');
   }, 5000);
 };
@@ -430,6 +447,7 @@ const refresh = () => {
       landedAt: e.landedAt,
     };
   });
+  applyPresence();
   render();
 };
 
@@ -453,7 +471,6 @@ export const installGuardian = ({ dismiss, ack } = {}) => {
   if (installed) return installed;
   dismissFn = typeof dismiss === 'function' ? dismiss : () => {};
   ackFn = typeof ack === 'function' ? ack : () => {};
-  activeAt = Math.floor(Date.now() / 1000); // this page's load = fresh presence
 
   // Ride the unified FAB: mirror the cluster's fabBtnSize live-resize. No
   // settings visibility gate — the guardian is a safety prompt, it appears
@@ -480,7 +497,8 @@ export const installGuardian = ({ dismiss, ack } = {}) => {
     document.removeEventListener(FLEET_REMINDER_CHANGED_EVENT, refresh);
     document.removeEventListener(ALARM_CLOCK_SYNCED_EVENT, onSynced);
     faceMode = 'idle';
-    pulsing = false;
+    ackSnoozed = false;
+    seenThisPage.clear();
     unsubSettings();
     if (unsubClock) {
       unsubClock();

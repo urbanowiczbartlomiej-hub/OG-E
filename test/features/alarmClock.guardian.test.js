@@ -82,6 +82,19 @@ import { settingsStore } from '../../src/state/settings.js';
  */
 const landed = ({ bodyKey, landedAt = 1000 }) => ({ bodyKey, landedAt });
 
+/**
+ * Say when the phone rings for a body (what the last sync would have stored).
+ * `inSec` from now; negative = it already rang.
+ *
+ * @param {string} bodyKey
+ * @param {number} inSec
+ */
+const ringsIn = (bodyKey, inSec) => {
+  localStorage.setItem('oge-fleet-reminder-rings', JSON.stringify({
+    phone: true, rings: { [bodyKey]: Math.floor(Date.now() / 1000) + inSec },
+  }));
+};
+
 /** The most-recently created fake button (or null). */
 const lastBtn = () => buttonMock.last.value;
 
@@ -116,6 +129,8 @@ beforeEach(() => {
   // later cases onto the guardian's on-dispatch branch. (happy-dom 14 honours a
   // direct `location.search =` write — the same workaround the recorder test uses.)
   location.search = '';
+  // The ring-time record is per-origin localStorage — start every case clean.
+  localStorage.removeItem('oge-fleet-reminder-rings');
   readFleetReminders.mockReturnValue([]);
   installButtonChrome.mockClear();
   buttonMock.created.length = 0;
@@ -180,24 +195,38 @@ describe('installGuardian — label', () => {
 });
 
 describe('installGuardian — tap (ack + navigate)', () => {
-  it('acks the primary body then navigates to its planet fleetdispatch page', () => {
+  it('a tap while the alarm is still far off spends nothing; the second tap navigates', () => {
     const ack = vi.fn();
     paintPlanetList({
       coords: '1:2:3',
       planetHref: 'https://s1.ogame.gameforge.com/game/index.php?page=ingame&component=overview&cp=33',
     });
+    ringsIn('1:2:3:1', 15 * 60); // interval is 10 min → not in its last quarter
     readFleetReminders.mockReturnValue([landed({ bodyKey: '1:2:3:1' })]);
     installGuardian({ ack });
 
-    // First tap ACKs only — silences the pulse, snoozes the push, stays put.
     zone().onTap();
-    expect(ack).toHaveBeenCalledWith('1:2:3:1');
+    expect(ack).not.toHaveBeenCalled(); // no ntfy message for a reflex tap
     expect(window.location.href).not.toContain('component=fleetdispatch');
 
     // Second tap (while still armed) navigates to the body's fleetdispatch.
     zone().onTap();
     expect(window.location.href).toContain('component=fleetdispatch');
     expect(window.location.href).toContain('cp=33');
+  });
+
+  it('a tap in the last quarter before the ring pushes the alarm back', () => {
+    const ack = vi.fn();
+    ringsIn('1:2:3:1', 15 * 60);
+    readFleetReminders.mockReturnValue([landed({ bodyKey: '1:2:3:1' })]);
+    installGuardian({ ack });
+    expect(ack).not.toHaveBeenCalled();
+
+    ringsIn('1:2:3:1', 60); // time has passed: one minute to go
+    zone().onTap();
+    expect(ack).toHaveBeenCalledWith('1:2:3:1');
+    const texts = lastBtn().paintLines.mock.calls.at(-1)[1].map(/** @param {{ text: string }} l */ (l) => l.text);
+    expect(texts[1]).toContain('+10m'); // the face shows what the tap did
   });
 
   it('follows the MOON link when the body type is 3', () => {
@@ -258,9 +287,8 @@ describe('installGuardian — active-body gate (on fleetdispatch)', () => {
     installGuardian({ ack });
     expect(paintedTexts()[0]).toMatch(/^(Rings|Rang) [0-9]/); // the "away" face, not 'Fleet save'
 
-    // First tap = ACK only — it must NOT drive a fleet-save from planet B.
+    // First tap stays put — it must NOT drive a fleet-save from planet B.
     zone().onTap();
-    expect(ack).toHaveBeenCalledWith('1:2:3:1');
     expect(window.location.href).not.toContain('cp=33');
 
     // Second tap navigates to the bare body's fleetdispatch.
@@ -340,15 +368,59 @@ describe('installGuardian — progress arc', () => {
     expect(pct).toBeLessThanOrEqual(1);
   });
 
-  it('resets progress to 0 when the player acks (taps off-fleetdispatch)', () => {
+  it('the rim fills until a tap starts to count (the last quarter)', () => {
+    ringsIn('1:2:3:1', 6.25 * 60); // 10-min interval: half-way to its last quarter
+    readFleetReminders.mockReturnValue([landed({ bodyKey: '1:2:3:1' })]);
+    installGuardian({});
+    expect(lastBtn().setProgress.mock.calls.at(-1)[0]).toBeCloseTo(0.5, 1);
+  });
+});
+
+describe('installGuardian — loading a game page is presence', () => {
+  it('an alarm that is due (or already rang) is pushed back ONCE on page load', () => {
     const ack = vi.fn();
-    paintPlanetList({ coords: '1:2:3', planetHref: 'https://s1.ogame.gameforge.com/?cp=1' });
+    ringsIn('1:2:3:1', -120); // it rang two minutes ago
     readFleetReminders.mockReturnValue([landed({ bodyKey: '1:2:3:1' })]);
     installGuardian({ ack });
+    expect(ack).toHaveBeenCalledTimes(1);
+    expect(ack).toHaveBeenCalledWith('1:2:3:1');
 
-    lastBtn().setProgress.mockClear();
-    zone().onTap(); // first tap = ackPresence
-    expect(lastBtn().setProgress).toHaveBeenCalledWith(0);
+    // The game refreshing its own event box is NOT the player doing something.
+    ringsIn('1:2:3:1', -120);
+    document.dispatchEvent(new CustomEvent(EVENT_BOX_LOADED_EVENT));
+    document.dispatchEvent(new CustomEvent(EVENT_BOX_LOADED_EVENT));
+    expect(ack).toHaveBeenCalledTimes(1);
+  });
+
+  it('an alarm still far off is left alone — clicking around costs nothing', () => {
+    const ack = vi.fn();
+    ringsIn('1:2:3:1', 15 * 60);
+    readFleetReminders.mockReturnValue([landed({ bodyKey: '1:2:3:1' })]);
+    installGuardian({ ack });
+    expect(ack).not.toHaveBeenCalled();
+  });
+
+  it('a hidden tab is not presence', () => {
+    const ack = vi.fn();
+    ringsIn('1:2:3:1', -120);
+    readFleetReminders.mockReturnValue([landed({ bodyKey: '1:2:3:1' })]);
+    // An own property shadows happy-dom's prototype getter; deleting it restores it.
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    try {
+      installGuardian({ ack });
+      expect(ack).not.toHaveBeenCalled();
+    } finally {
+      delete /** @type {any} */ (document).hidden;
+    }
+  });
+
+  it('with no channel to the phone nothing is pushed back', () => {
+    const ack = vi.fn();
+    localStorage.setItem('oge-fleet-reminder-rings', JSON.stringify({ phone: false, rings: {} }));
+    readFleetReminders.mockReturnValue([landed({ bodyKey: '1:2:3:1' })]);
+    installGuardian({ ack });
+    zone().onTap();
+    expect(ack).not.toHaveBeenCalled();
   });
 });
 
