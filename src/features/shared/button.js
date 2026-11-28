@@ -269,7 +269,11 @@ export const labelLines = ({ main, sub, hint, subIcon }) => {
   /** @type {Record<string, string>} */
   const SHRUNK_PRIMARY = { 'Max fleets': '0.9em', "Can't send": '0.85em', 'Set password': '0.75em' };
   /** @type {LabelLine[]} */
-  const lines = [{ text: main, em: SHRUNK_PRIMARY[main] || '1em' }];
+  // The Fleet reminder's faces carry a clock time ("Rings 00:28", "Rang 21:53")
+  // — eleven characters, too wide for the round face at full size (they were
+  // clipped at both rims). Matched by shape, since the time varies.
+  const timed = /^(Rings|Rang) /.test(main) || main === 'Still here?';
+  const lines = [{ text: main, em: SHRUNK_PRIMARY[main] || (timed ? '0.72em' : '1em') }];
   if (sub != null && sub !== '') {
     lines.push({ text: sub, em: '0.5em', opacity: 0.85, marginTop: 2, letterSpacing: 0.5, icon: subIcon });
   }
