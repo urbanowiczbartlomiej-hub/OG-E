@@ -4,6 +4,31 @@ All notable changes to this project will be documented here. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 version numbers follow [Semantic Versioning](https://semver.org).
 
+## [1.76.2] — 2026-11-29
+
+### Changed
+
+- **The Fleet reminder button says when your phone rings.** It shows
+  "Rings 21:53" with the planet's or moon's name, "Rang 21:53" once the time
+  has passed, and "No alarm" when no ntfy token is set. Hold the button to
+  cancel the reminder.
+- **Adding time only when it is due.** A tap pushes the phone alarm back only
+  in the last quarter before it rings, or after it rang. Earlier taps change
+  nothing and use no ntfy message. The rim fills until that moment, then the
+  button pulses.
+- **Playing keeps the phone quiet.** Loading a game page in that last quarter
+  pushes the alarm back the same way, so it rings only after you have been
+  away for a while.
+- **FR tag in Fleet-save Times.** The first time after landing is marked FR:
+  that is also when the Fleet reminder rings.
+
+### Fixed
+
+- **A cancelled Fleet reminder stays cancelled.** After you cancelled it, the
+  next page load set it again and the phone still rang.
+- **A second device no longer undoes a postponed reminder.** Opening the game
+  on another device could move the alarm back to its first time, or remove it.
+
 ## [1.76.1] — 2026-11-28
 
 ### Fixed
