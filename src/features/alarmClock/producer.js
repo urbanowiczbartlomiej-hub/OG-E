@@ -491,8 +491,10 @@ export const installAlarmClockProducer = (opts = {}) => {
           waveReturns: returns, present, adhocMutate, waveMutate,
           fleetSaveCandidates, fsCancelById, localFleetSave: localFs,
           guardianAcked, fleetReminders: readFleetReminders(),
-          fleetReminderCleared: Object.entries(readFleetReminderSlot().marks)
-            .filter(([, e]) => !e.on).map(([bodyKey]) => bodyKey),
+          fleetReminderCleared: Object.fromEntries(
+            Object.entries(readFleetReminderSlot().marks)
+              .filter(([, e]) => !e.on).map(([bodyKey, e]) => [bodyKey, e.ts]),
+          ),
         },
         now, universeId,
       );

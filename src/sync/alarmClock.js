@@ -483,8 +483,10 @@ const resolveNtfyToken = async (configToken) => {
  *   unified auto+manual store). These drive the guardian escalation push;
  *   landings detected THIS run are unioned in so their push schedules in the
  *   same round (the producer persists them to the store right after).
- * @param {string[]} [dom.fleetReminderCleared]  Body keys whose reminder the
- *   player cleared (`on: false` marks) — their guardian push is swept.
+ * @param {Record<string, number>} [dom.fleetReminderCleared]  Bodies whose
+ *   reminder the player cleared, as `bodyKey → epoch seconds of the clearing`
+ *   (`on: false` marks). Their guardian push is swept, and a landing OLDER
+ *   than the clearing must not bring it back.
  * @param {number} now             Epoch SECONDS, injected by the caller.
  * @param {string} universeId      OGame server id; ntfy push title prefix.
  * @returns {Promise<{ ok: boolean, reason?: string, changed?: boolean, scheduled?: number, cancelled?: number, fleetSave?: FleetSaveAlarmClock[], landings?: LandedFleetSave[], failedKinds?: Record<string, string> }>}
@@ -501,7 +503,7 @@ export const syncAlarmClock = async (config, dom, now, universeId) => {
   const {
     waveReturns, present, adhocMutate, waveMutate,
     fleetSaveCandidates = [], fsCancelById = {}, localFleetSave = [],
-    guardianAcked = {}, fleetReminders = [], fleetReminderCleared = [],
+    guardianAcked = {}, fleetReminders = [], fleetReminderCleared = {},
   } = dom;
 
   // The ntfy queue is the state (docs/ntfy-queue-plan.md): no ntfy token, no
@@ -639,8 +641,19 @@ export const syncAlarmClock = async (config, dom, now, universeId) => {
   /** @type {Map<string, number>} */
   const frLanded = new Map();
   for (const m of fleetReminders) frLanded.set(m.bodyKey, m.landedAt);
-  for (const l of landings) frLanded.set(l.bodyKey, l.landedAt);
-  for (const bodyKey of fleetReminderCleared) if (!frLanded.has(bodyKey)) gone.fr.add(`fr:${bodyKey}`);
+  // A landing stays "detected" on every sync for as long as ntfy keeps the
+  // fleet-save's delivered messages (hours) — the queue is where known
+  // fleet-saves come from. So a landing the player has ALREADY answered by
+  // clearing the reminder must not re-arm it: only a landing newer than the
+  // clearing counts. (Seen live 2026-11-28: a reminder cleared 5 min after
+  // landing still rang at +20 min.)
+  for (const l of landings) {
+    if ((fleetReminderCleared[l.bodyKey] ?? -Infinity) >= l.landedAt) continue;
+    frLanded.set(l.bodyKey, l.landedAt);
+  }
+  for (const bodyKey of Object.keys(fleetReminderCleared)) {
+    if (!frLanded.has(bodyKey)) gone.fr.add(`fr:${bodyKey}`);
+  }
   if (guardianOn) {
     for (const [bodyKey, landedAt] of frLanded) {
       wanted.fr.push({

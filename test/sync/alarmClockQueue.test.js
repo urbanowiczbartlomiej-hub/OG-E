@@ -232,3 +232,36 @@ describe('queue-as-state alarm clock — expedition waves', () => {
     expect(waveMsgs().filter((m) => m.time > RET + 30)).toHaveLength(0);
   });
 });
+
+describe('queue-as-state alarm clock — landed-fleet reminder cleared by the player', () => {
+  const gcfg = { ...config, guardianEnabled: true, guardianIntervalSec: 20 * 60, fsOffsets: '0m, 20m' };
+  const frMsgs = () => server.filter((m) => m.title === `[${UNI}] Bare fleet`);
+
+  it('stays cancelled: the old landing must not re-arm it on later syncs', async () => {
+    const l = leg();
+    await run({ present: [l], fleetSaveCandidates: [l] }, NOW, gcfg);
+    // Landed; the player is back and the reminder is armed for +20 min.
+    const landed = ARRIVAL + 30;
+    const res = await run({ present: [], fleetSaveCandidates: [] }, landed, gcfg);
+    expect(res.landings).toEqual([{ bodyKey: '6:115:7:1', landedAt: ARRIVAL }]);
+    expect(frMsgs().map((m) => m.time)).toEqual([ARRIVAL + 20 * 60]);
+
+    // 5 minutes after landing the player clears the reminder.
+    const cleared = { '6:115:7:1': ARRIVAL + 300 };
+    await run({ present: [], fleetSaveCandidates: [], fleetReminderCleared: cleared }, ARRIVAL + 300, gcfg);
+    expect(frMsgs()).toHaveLength(0);
+
+    // Every later page load still "sees" the landing (ntfy keeps the delivered
+    // fleet-save message for hours) — it must not bring the reminder back.
+    await run({ present: [], fleetSaveCandidates: [], fleetReminderCleared: cleared }, ARRIVAL + 600, gcfg);
+    expect(frMsgs()).toHaveLength(0);
+  });
+
+  it('a NEW landing on the same body after the clearing arms it again', async () => {
+    const cleared = { '6:115:7:1': ARRIVAL - 5000 }; // cleared long before this flight
+    const l = leg();
+    await run({ present: [l], fleetSaveCandidates: [l], fleetReminderCleared: cleared }, NOW, gcfg);
+    await run({ present: [], fleetSaveCandidates: [], fleetReminderCleared: cleared }, ARRIVAL + 30, gcfg);
+    expect(frMsgs().map((m) => m.time)).toEqual([ARRIVAL + 20 * 60]);
+  });
+});
