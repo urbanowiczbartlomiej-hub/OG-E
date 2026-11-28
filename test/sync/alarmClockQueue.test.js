@@ -265,3 +265,50 @@ describe('queue-as-state alarm clock — landed-fleet reminder cleared by the pl
     expect(frMsgs().map((m) => m.time)).toEqual([ARRIVAL + 20 * 60]);
   });
 });
+
+describe('queue-as-state alarm clock — landed fleet across two devices', () => {
+  const gcfg = { ...config, guardianEnabled: true, guardianIntervalSec: 20 * 60, fsOffsets: '0m, 20m' };
+  const frMsgs = () => server.filter((m) => m.title === `[${UNI}] Bare fleet`);
+  const fsFuture = (/** @type {number} */ now) => fsMsgs().filter((m) => m.time > now);
+  const BODY = '6:115:7:1';
+
+  /** Device A sends the fleet-save; slot "0m" is delivered (ntfy keeps it). */
+  const sendOnA = async () => {
+    const l = leg();
+    await run({ present: [l], fleetSaveCandidates: [l] }, NOW, gcfg);
+  };
+
+  it('a device that never saw the flight, entering before +20: one reminder, the landed-fleet one', async () => {
+    await sendOnA();
+    storage = new Map(); // device B
+    const t = ARRIVAL + 15 * 60;
+    const res = await run({ present: [], fleetSaveCandidates: [] }, t, gcfg);
+    expect(res.landings).toEqual([{ bodyKey: BODY, landedAt: ARRIVAL }]); // B marks the body too
+    expect(fsFuture(t)).toHaveLength(0);                                  // FS +20 swept
+    expect(frMsgs().map((m) => m.time)).toEqual([ARRIVAL + 20 * 60]);     // exactly one ring
+  });
+
+  it('entering only after +20: the fleet-save reminder already rang, nothing new is queued', async () => {
+    await sendOnA();
+    storage = new Map();
+    const t = ARRIVAL + 25 * 60;
+    const res = await run({ present: [], fleetSaveCandidates: [] }, t, gcfg);
+    expect(res.landings).toEqual([{ bodyKey: BODY, landedAt: ARRIVAL }]); // still marked on the page
+    expect(frMsgs()).toHaveLength(0);
+    expect(fsFuture(t)).toHaveLength(0);
+  });
+
+  it('a second device keeps the first device\'s snooze instead of undoing it', async () => {
+    await sendOnA();
+    // A is back after landing and snoozes (ACK) at +15 min → rings at +35 min.
+    const ackAt = ARRIVAL + 15 * 60;
+    await run({ present: [], fleetSaveCandidates: [] }, ARRIVAL + 60, gcfg);
+    await run({ present: [], fleetSaveCandidates: [], guardianAcked: { [BODY]: ackAt } }, ackAt, gcfg);
+    expect(frMsgs().map((m) => m.time)).toEqual([ackAt + 20 * 60]);
+
+    // B (no snooze known) loads the game at +25 min: the reminder must survive as it is.
+    storage = new Map();
+    await run({ present: [], fleetSaveCandidates: [] }, ARRIVAL + 25 * 60, gcfg);
+    expect(frMsgs().map((m) => m.time)).toEqual([ackAt + 20 * 60]);
+  });
+});

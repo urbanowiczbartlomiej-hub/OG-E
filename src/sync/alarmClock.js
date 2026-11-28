@@ -656,9 +656,15 @@ export const syncAlarmClock = async (config, dom, now, universeId) => {
   }
   if (guardianOn) {
     for (const [bodyKey, landedAt] of frLanded) {
+      // The snooze (ACK) is remembered only on the device that tapped it, but
+      // it moved the queued reminder's anchor — so a later anchor already in
+      // the queue is another device's snooze and must be kept. Without this a
+      // second device would pull the reminder back to the landing time, or
+      // (once that time has passed) delete it outright.
+      const queuedAnchor = queued.fr.get(`fr:${bodyKey}`)?.anchor ?? 0;
       wanted.fr.push({
         kind: 'fr', key: bodyKey,
-        anchor: Math.max(landedAt, guardianAcked[bodyKey] ?? 0),
+        anchor: Math.max(landedAt, guardianAcked[bodyKey] ?? 0, queuedAnchor),
         plan: [guardianIntervalSec],
       });
     }
