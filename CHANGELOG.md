@@ -4,6 +4,15 @@ All notable changes to this project will be documented here. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 version numbers follow [Semantic Versioning](https://semver.org).
 
+## [1.77.1] — 2026-11-29
+
+### Fixed
+
+- **One FS mark per fleet-save in the planet list.** A probe sent to position
+  16 was marked FS on the body it returns to, beside the real fleet-save's
+  mark. It is now FS only when it meets the fleet-save thresholds (ships and
+  flight time); a lone probe gets no mark.
+
 ## [1.77.0] — 2026-11-29
 
 ### Added
