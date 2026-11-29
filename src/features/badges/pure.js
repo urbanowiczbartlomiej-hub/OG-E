@@ -185,12 +185,14 @@ const classifyLeg = (leg, myKeys, fsIds) => {
   } else if (EXPLORE.has(leg.missionType)) {
     category = 'explore';
   } else if (AGGRESSIVE.has(leg.missionType)) {
-    // Espionage to position 16 (boundless space, no player) is a covert,
-    // phalanx-proof fleet-save in spirit — flag it `fs` even below the FS
-    // auto-detect threshold; the badge shows the maneuver while alarmClock and
-    // the landed (orange) state stay threshold-gated. Real-target aggression
-    // stays `aggro`. The heart stays reserved strictly for expeditions.
-    category = isDeepSpace(leg.dest.coords) ? 'fs' : 'aggro';
+    // Espionage to position 16 (boundless space, no player) attacks nobody, so
+    // it is not `aggro` — and it is `fs` ONLY when the fleet-save detector
+    // flagged it (the `fsIds` branch above: min ships + min flight time). A
+    // lone probe parked on 16 is neither, and gets no marker: it used to be
+    // drawn as `fs` regardless, which put a second FS mark on the body the
+    // probe returns to, beside the real fleet-save's. Real-target aggression
+    // stays `aggro`.
+    category = isDeepSpace(leg.dest.coords) ? null : 'aggro';
   } else if (LOGISTICS.has(leg.missionType)) {
     category = 'logistics';
   } else if (ECONOMY.has(leg.missionType)) {
