@@ -999,3 +999,78 @@ by more than 20 percentile points.
 
 The feed constants live in [`src/state/apiCache.js`](../src/state/apiCache.js)
 (`HS_TYPE_DESTROYED`, `HS_TYPE_LOST`).
+
+## Mine output, storage and the collection sawtooth
+
+**Hourly output of a mine at level `L`** (before the player's own bonuses),
+times the universe's economy speed (`<speed>` in `serverData.xml`):
+
+| Resource | Formula | Plus basic income |
+|---|---|---|
+| Metal | `30 · L · 1.1^L` | 30 |
+| Crystal | `20 · L · 1.1^L` | 15 |
+| Deuterium | `10 · L · 1.1^L · (1.44 − 0.004 · Tmax)` | 0 |
+
+**Position bonus** on the mine's own output: metal +35 % on position 8, +23 %
+on 7 and 9, +17 % on 6 and 10; crystal +40 % on 1, +30 % on 2, +20 % on 3.
+Deuterium falls with the planet's maximum temperature, which follows the
+position (about 240 °C on 1 down to −110 °C on 15, ±20 °C per planet).
+
+**Plasma technology** adds 1 % metal, 0.66 % crystal and 0.33 % deuterium per
+level. The collector class adds 25 % to mine output. Lifeforms, items, crawlers
+and officers add more, and none of those is visible in a spy report — so the
+formula is a floor for the real rate, never the rate itself.
+
+**Storage capacity** at level `L` is `5000 · floor(2.5 · e^(20·L/33))`.
+Production of a resource stops when its storage is full. A stock ABOVE the
+capacity is therefore only possible by delivery (a transport, a deployment) —
+mines cannot overfill.
+
+**Moons produce nothing.** Any resources on a moon were brought there.
+
+**What this makes of a planet's stock.** A player has to move production to
+safety, so a planet's stock is a sawtooth: it grows at the mine rate and drops
+to about zero at a collection. Stock ÷ rate is the time since the last
+collection. The hidden bonuses scale every planet of one player alike, so
+planets collected together show the same stock-in-hours even when the rate
+itself is unknown; the real rate can be measured from two reports of one body
+with no collection between them (stock difference ÷ time difference).
+
+**Measured on stored reports** (one universe, 47 players with at least one
+report showing buildings, the rate not measured for any of them):
+
+- Where a player collects everything at once, the planets agree closely: one
+  player's four planets read 18.4 / 18.4 / 18.5 / 18.4 hours, another's six of
+  nine fell within an hour of each other.
+- Only 3 of the 47 showed such a sweep. Most had a single scanned planet, so
+  there was nothing to compare; one large account showed sixteen planets
+  emptied at sixteen different times (no common sweep at all).
+- A planet with working mines and a stock of exactly zero occurs (sixteen
+  planets of one account at once): production was off. It carries no timing.
+
+**Wrong intuition, corrected.** "Fleet value" in a spy report includes solar
+satellites and crawlers. They stand on every planet and never fly, so a naive
+"where is the fleet" reading finds a fleet on every planet of a miner. Subtract
+them before asking where the mobile fleet is.
+
+The model lives in [`src/domain/collectionModel.js`](../src/domain/collectionModel.js)
+and [`src/domain/hubModel.js`](../src/domain/hubModel.js).
+
+## AntiGameReborn: "all" versus "most" on the fleet pages
+
+AGR adds a second button beside the game's "select all ships" and "load all
+resources": **most** (`#sendmost` on the ship page, `#mostresources` on the
+cargo page). Read from AGR 13.2.0's own code:
+
+- **Ships:** "most" selects, per ship type, `max(available − reserve, 0)`.
+- **Resources:** "most" loads `available − reserve` per resource.
+- **The reserve** is one AGR option, in its Fleet section: *"Remaining ships and
+  remaining / preferred resources"*. It is the same for every planet. AGR's
+  own Collect and Fleetsave routines read their reserves from two separate
+  options of those routines.
+- **With no reserve set, "most" equals "all".**
+- **With a reserve at or above what the planet holds, "most" selects nothing**,
+  and the game's "continue" button stays disabled — a state that looks like a
+  hang to anything waiting for "continue" to enable.
+- AGR's Polish labels for both "most" buttons read "select all" / "load all" —
+  a translation slip, not a behaviour.
