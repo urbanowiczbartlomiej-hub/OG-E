@@ -347,3 +347,28 @@ describe('groupMarkers — independent bodies', () => {
     expect(out.get(bodyKey('2:2:2', TARGET_PLANET))?.[0].category).toBe('logistics');
   });
 });
+
+describe('groupMarkers — espionage to position 16', () => {
+  const myKeys = keysOf('1:1:1:1');
+  // A probe sent to deep space, on its way back to the body it left.
+  const probeHome = leg({
+    id: 'eventRow-7', missionType: '6', isReturn: true, shipCount: 1,
+    dest: { coords: '1:1:16', type: TARGET_PLANET },
+  });
+
+  it('a probe below the fleet-save thresholds gets no marker at all', () => {
+    // It attacks nobody (not `aggro`) and the detector did not flag it (not
+    // `fs`) — drawing it as FS put a second FS mark beside the real one.
+    expect(groupMarkers([probeHome], myKeys).size).toBe(0);
+  });
+
+  it('it is `fs` only when the fleet-save detector flagged it', () => {
+    const out = groupMarkers([probeHome], myKeys, new Set(['eventRow-7']));
+    expect(out.get('1:1:1:1')?.map((m) => m.category)).toEqual(['fs']);
+  });
+
+  it('espionage on a real target stays `aggro`', () => {
+    const out = groupMarkers([{ ...probeHome, dest: { coords: '2:2:2', type: TARGET_PLANET } }], myKeys);
+    expect(out.get('1:1:1:1')?.map((m) => m.category)).toEqual(['aggro']);
+  });
+});
