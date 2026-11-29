@@ -18,6 +18,8 @@
 
 /** @typedef {import('./espionageReport.js').SpyReport} SpyReport */
 
+import { levelsOf } from './collectionLevels.js';
+
 /**
  * A lean per-observation history entry — deliberately WITHOUT the per-ship
  * fleet/defense count maps (those live only on `latest`, to hold the storage
@@ -29,6 +31,11 @@
  * @property {number} [ts]           Report time, epoch SECONDS (the SpyReport unit).
  * @property {number} [activityMin]  Activity marker (see parseActivityMin).
  * @property {number} [resTotal]     Total on-planet resources (loot rhythm).
+ * @property {[number, number, number]} [res]  Metal / crystal / deuterium — the
+ *   collection model (domain/collectionModel.js) times each resource on its own.
+ * @property {number[]} [lv]  Mine + storage levels (metal, crystal, deut mine, then
+ *   the three storages) — only from a report that showed buildings; they turn a
+ *   stock into "hours of production".
  * @property {number} [fleetValue]   Visible fleet value — only when revealed.
  * @property {number} [defenseValue] Defense value — only when revealed.
  */
@@ -147,6 +154,11 @@ export function toLite(report) {
   if (typeof report.timestamp === 'number') lite.ts = report.timestamp;
   if (typeof report.activityMin === 'number') lite.activityMin = report.activityMin;
   if (typeof report.resources === 'number') lite.resTotal = report.resources;
+  if ([report.metal, report.crystal, report.deuterium].every((n) => typeof n === 'number')) {
+    lite.res = [Number(report.metal), Number(report.crystal), Number(report.deuterium)];
+  }
+  const lv = levelsOf(report);
+  if (lv) lite.lv = lv;
   if (showedFleet && typeof report.fleetValue === 'number') lite.fleetValue = report.fleetValue;
   if (showedDef && typeof report.defenseValue === 'number') lite.defenseValue = report.defenseValue;
   return lite;

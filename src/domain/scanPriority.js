@@ -63,6 +63,15 @@ export const WINDOW_BONUS = 1.3;
 export const STRIKE_BOOST = 100;
 
 /**
+ * Additive boost for a 'hub' hint (the hub body inside a known collection
+ * window): above every ordinary scan, below a strike — a strike is a fleet
+ * seen landing, the hub window is a habit we expect to repeat.
+ */
+export const HUB_BOOST = 60;
+/** A 'rate' hint ranks as a scan this stale would (× danger): useful, never urgent. */
+export const RATE_WEIGHT = 1.2;
+
+/**
  * Stale threshold for every watched body: the user-configured re-scan cadence
  * (one hour-scale knob), or the 7-day default when no cadence is supplied.
  * @param {ProbeCadence} [cadence]
@@ -152,6 +161,12 @@ export const windowBonus = (nowMs, activity) => {
  *   rides the plan entry so the button words its claim honestly. Still
  *   respects scan-'off' (an explicit "don't probe this player" wins; the
  *   dashboard flag still shows).
+ * @property {Map<string, import('./collectionHints.js').ProbeHint>} [hints]
+ *   Override key → collection-model hint (domain/collectionHints). A hinted
+ *   body is included even with a fresh report — the POINT of a 'rate' hint is
+ *   a second look soon after the first, and a 'hub' hint is about this hour,
+ *   not about the report's age. 'rate' ranks like an ordinary stale scan;
+ *   'hub' is boosted (below a strike). Respects scan-'off' and session-sent.
  * @property {Record<string, number>} [dangerByPlayer]   playerId → D (0..100).
  * @property {Record<string, ActivitySummary>} [activityByPlayer]
  *   playerId → routine activity summary (drives {@link windowBonus}).
@@ -171,6 +186,8 @@ export const windowBonus = (nowMs, activity) => {
  *   boosted). The FAB paints this proposal distinctly.
  * @property {'lone'|'newest'|'any'} [strikeTier]  The strike signal's ladder
  *   rung — drives the FAB's per-tier hint wording.
+ * @property {import('./collectionHints.js').ProbeHint} [hint]  The collection
+ *   hint that put (or lifted) this body in the plan.
  * @property {string} why   Compact, wording-safe reason ("never scanned",
  *   "report 9d old", "re-scan requested", "+ good moment (activity window)").
  */
@@ -227,6 +244,7 @@ export const buildScanPlan = (env) => {
       if (env.sentCoords && env.sentCoords.has(sentK)) return;
       const strikeSig = env.strikes ? env.strikes.get(sentK) : undefined;
       const strike = !!strikeSig;
+      const hint = env.hints ? env.hints.get(sentK) : undefined;
       const reportTsSec = tsMap ? tsMap[coord] : undefined;
       const status = scanStatus({
         reportTsSec,
@@ -240,17 +258,26 @@ export const buildScanPlan = (env) => {
       });
       // A strike bypasses the freshness gate: any report predates the landing,
       // so even a 'fresh' one is stale intel now.
-      if (!strike && !needsScan(status)) return;
+      if (!strike && !hint && !needsScan(status)) return;
       const ageMs = reportTsSec ? env.nowMs - reportTsSec * 1000 : 0;
+      const basePriority = needsScan(status)
+        ? wDanger * stalenessWeight(status, ageMs, staleMs) * wWindow
+        : 0;
       const priority = strike
         ? STRIKE_BOOST + wDanger
-        : wDanger * stalenessWeight(status, ageMs, staleMs) * wWindow;
+        : hint === 'hub'
+          ? HUB_BOOST + wDanger
+          : hint === 'rate'
+            ? Math.max(basePriority, wDanger * RATE_WEIGHT)
+            : basePriority;
       // Terse by design — the strip row was drowning in prose ("re-scan
       // requested · good moment (activity window, from intel you gathered)").
       // No 'moon' word either: the renderer already prints 🌙 after the coords.
       const whyParts = [];
       // The 'any' tier concedes the owner may be around; the others claim a landing.
       if (strike) whyParts.push(strikeSig?.tier === 'any' ? '🎯 moon lit?' : '🎯 fresh landing?');
+      else if (hint === 'hub') whyParts.push('hub window');
+      else if (hint === 'rate') whyParts.push('measure rate');
       else if (status === 'none') whyParts.push('never scanned');
       else if (status === 'rescan') whyParts.push('re-scan');
       else whyParts.push(`${Math.max(1, Math.round(ageMs / DAY_MS))}d old`);
@@ -265,6 +292,7 @@ export const buildScanPlan = (env) => {
         status: /** @type {'none'|'stale'|'rescan'} */ (status === 'fresh' ? 'rescan' : status),
         priority,
         ...(strikeSig ? { strike: true, strikeTier: strikeSig.tier } : {}),
+        ...(hint && !strike ? { hint } : {}),
         why: whyParts.join(' · '),
       });
     };

@@ -209,6 +209,10 @@ export const nearestLaunchPlanet = (target, bodies, bounds = {}) => {
  *   'reports' proposal.
  * @property {number} [homeUnread]          Home-watch arrivals still flagged NEW
  *   — set with the 'homeReport' proposal.
+ * @property {import('../../domain/collectionHints.js').ProbeHint} [probeHint]
+ *   The collection-model hint behind a probe proposal: 'rate' (a second scan
+ *   that measures the production rate) or 'hub' (the hub while a collection
+ *   is due). Words the button's third line.
  * @property {string} [why]                 The proposal's wording-safe reason line.
  */
 
@@ -312,7 +316,9 @@ export function deriveSpy(env) {
   // Look-first: every pending look outranks every ordinary probe; only a
   // strike probe cuts the line (see the doctrine above). The RECHECK_BOOST
   // already orders an ambiguous-moon re-look first WITHIN the look plan.
-  const pickLook = !!lookTop && !(top && top.strike);
+  // A 'hub' hint cuts the line too: it is about THIS hour (a collection is
+  // due), and a look taken first would spend the window.
+  const pickLook = !!lookTop && !(top && (top.strike || top.hint === 'hub'));
   const name = top && env.playerNames ? env.playerNames[top.playerId]?.name : undefined;
   const why = pickLook ? lookTop?.why : top?.why;
   return {
@@ -344,6 +350,7 @@ export function deriveSpy(env) {
     ...(!pickLook && top?.strike
       ? { strike: true, ...(top.strikeTier ? { strikeTier: top.strikeTier } : {}) }
       : {}),
+    ...(!pickLook && top?.hint ? { probeHint: top.hint } : {}),
     ...(why ? { why } : {}),
   };
 }
@@ -530,7 +537,9 @@ export function renderSpy(ctx, preflight) {
   return {
     text: 'Spy',
     subtext: who,
-    hint: `${ctx.remaining} left`,
+    hint: ctx.probeHint === 'hub' ? 'hub window'
+      : ctx.probeHint === 'rate' ? 'measure rate'
+        : `${ctx.remaining} left`,
     bg: BG_SPY_IDLE,
     pulse: true,
   };

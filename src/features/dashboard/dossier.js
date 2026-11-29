@@ -1638,6 +1638,110 @@ function presenceHistoryBlock(hist, nowMs, presence) {
 }
 
 /**
+ * 8a) COLLECTION — when the player last emptied his planets (domain/
+ * collectionModel.js). A planet's stock grows at the mine rate and drops to ~0
+ * when it is collected, so the stock over the rate is the time since then;
+ * planets that agree were swept together. Every time carries its ± — and says
+ * so plainly while the player's real rate is still unmeasured (hidden bonuses:
+ * lifeforms, items), because then the WHEN is soft even if the planets agree.
+ *
+ * The HUB line (domain/hubModel.js) leads: the body where the fleet stands
+ * between fleet-saves, with its share of the evidence and the evidence named.
+ * A weak first place is shown as a question, never as a fact.
+ * @param {import('../../domain/collectionModel.js').CollectionModel | undefined} model
+ * @param {import('../../domain/hubModel.js').HubModel | undefined} hub
+ * @param {number} nowMs
+ * @returns {HTMLDivElement}
+ */
+function collectionBlock(model, hub, nowMs) {
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'margin-bottom:10px;font-size:11px;color:#8b95a0;line-height:1.6;';
+
+  const title = document.createElement('div');
+  title.textContent = 'COLLECTION — hub, last sweep & rhythm';
+  title.style.cssText = 'font-size:11px;letter-spacing:0.5px;color:#6b7782;margin-bottom:3px;';
+  wrap.appendChild(title);
+
+  /** @param {number} sec */
+  const fmtT = (sec) => new Date(sec * 1000).toLocaleString(undefined, {
+    weekday: 'short', hour: '2-digit', minute: '2-digit',
+  });
+  /** ± as "20m" / "3h". @param {number} sec */
+  const fmtErr = (sec) => (sec < 5400 ? `${Math.round(sec / 60)}m` : `${Math.round(sec / 3600)}h`);
+  /** @param {string} text @param {string} color @param {boolean} [bold] */
+  const span = (text, color, bold) => {
+    const el = document.createElement('span');
+    el.textContent = text;
+    el.style.cssText = `color:${color};${bold ? 'font-weight:700;' : ''}`;
+    return el;
+  };
+
+  if (hub && hub.candidates.length) {
+    const weak = hub.confidence === 'weak';
+    // The first place, plus a runner-up only when it is a real rival.
+    const shown = hub.candidates.filter((c, i) => i === 0 || (i === 1 && c.share >= 0.25));
+    for (const [i, c] of shown.entries()) {
+      const row = document.createElement('div');
+      row.appendChild(span(i === 0 ? (weak ? 'hub?' : 'hub') : 'or', '#e0b45f', true));
+      row.appendChild(span(` ${c.coord}${c.moon ? ' moon' : ''}`, c.moon ? '#c9a9e8' : '#a9c4de'));
+      row.appendChild(document.createTextNode(` · ${Math.round(c.share * 100)}%`));
+      if (i === 0) {
+        row.appendChild(span(` · ${hub.confidence}`,
+          hub.confidence === 'strong' ? '#7fb389' : weak ? '#c9a35a' : '#9fb0c0'));
+      }
+      row.appendChild(document.createTextNode(` · ${c.reasons.join(' · ')}`));
+      wrap.appendChild(row);
+    }
+  }
+  if (!model) return wrap;
+
+  const planets = model.bodies.length;
+  for (const sw of model.sweeps.slice(0, 3)) {
+    const row = document.createElement('div');
+    row.appendChild(span('swept', '#e6c054', true));
+    row.appendChild(document.createTextNode(
+      ` ${fmtT(sw.t)} ±${fmtErr(sw.err)} · ${formatAge(ageMs(sw.t, nowMs))} ago`
+      + ` · ${sw.bodies.length}/${planets} planets`,
+    ));
+    // Tight agreement is evidence of its own, whatever the rate turns out to be.
+    if (sw.spreadS <= 20 * 60) row.appendChild(span(' · together', '#9fb0c0'));
+    wrap.appendChild(row);
+  }
+  if (!model.sweeps.length) {
+    const row = document.createElement('div');
+    row.textContent = `no common sweep · ${planets} planets emptied at different times`;
+    wrap.appendChild(row);
+  }
+
+  const r = model.rhythm;
+  if (r) {
+    const row = document.createElement('div');
+    const word = r.kind === 'daily' ? 'daily'
+      : r.kind === 'twice-daily' ? 'twice a day'
+        : r.kind === 'every-n-days' ? `every ${Math.round(r.periodS / 86400)} days`
+          : 'irregular';
+    row.appendChild(span('rhythm', '#7ca6de', true));
+    row.appendChild(document.createTextNode(` ${word} · ${r.sweeps} sweeps`));
+    if (r.kind !== 'irregular') {
+      row.appendChild(document.createTextNode(` · next ~${fmtT(r.nextT)} ±${fmtErr(Math.max(r.spreadS, 900))}`));
+    }
+    wrap.appendChild(row);
+  }
+
+  // The honest caveat, as a visible word (touch has no tooltip).
+  const cal = document.createElement('div');
+  if (model.kSamples > 0) {
+    cal.textContent = `rate measured ×${model.k.toFixed(2)} · ${model.kSamples} report pairs`;
+    cal.style.color = '#7fb389';
+  } else {
+    cal.textContent = 'rate estimated — scan one planet twice, 20+ min apart, to measure it';
+    cal.style.color = '#c9a35a';
+  }
+  wrap.appendChild(cal);
+  return wrap;
+}
+
+/**
  * 8b) FS WINDOWS (IDEAS #1 — fleet-save window bracketing) — the bracketed
  * fleet departures/returns from domain/fsBracket.js. Every line is an honest
  * INTERVAL between two observations, never an instant; the `likely` sub-range
@@ -1747,6 +1851,10 @@ function fsArcsBlock(arcs, nowMs) {
  *   HISTORY explorer under the offline-window heatmap (months of coverage).
  * @param {import('../../domain/fsBracket.js').FsArc[]} [a.fsArcs]
  *   Bracketed fleet departures/returns — the FS-windows block under presence.
+ * @param {import('../../domain/collectionModel.js').CollectionModel} [a.collection]
+ *   When the planets were last emptied — the Collection block above FS windows.
+ * @param {import('../../domain/hubModel.js').HubModel} [a.hub]
+ *   Where the fleet stands between fleet-saves — the hub line of that block.
  * @param {import('../../domain/fleetLanding.js').FleetLandingSignal} [a.landing]
  *   Fresh fleet-landing signal — the strike banner atop the judgement column.
  * @param {import('../../domain/targets.js').PlanetPos[]} a.planets
@@ -1886,6 +1994,12 @@ export function buildDossier(a) {
     solo.appendChild(soloTitle);
     solo.appendChild(presenceVerdictLines(a.presence));
     judgement.appendChild(solo);
+  }
+
+  // 5d) Collection — when the planets were last emptied, and the rhythm.
+  const showCollection = !!a.collection && (a.collection.sweeps.length > 0 || a.collection.bodies.length >= 2);
+  if (showCollection || a.hub) {
+    judgement.appendChild(collectionBlock(showCollection ? a.collection : undefined, a.hub, a.nowMs));
   }
 
   // 5e) FS windows — bracketed fleet departures/returns (skipped when none

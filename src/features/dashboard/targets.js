@@ -440,6 +440,10 @@ function playerCell(c, landing, ally) {
  *   dossier's presence-history explorer (months of day×hour coverage).
  * @param {Record<string, import('../../domain/fsBracket.js').FsArc[]>} [args.fsArcs]
  *   Per-player bracketed fleet departures/returns — the dossier's FS-windows block.
+ * @param {Record<string, import('../../domain/collectionModel.js').CollectionModel>} [args.collections]
+ *   Per-player collection model — the dossier's Collection block.
+ * @param {Record<string, import('../../domain/hubModel.js').HubModel>} [args.hubs]
+ *   Per-player hub ranking — the same block's hub line.
  * @param {Record<string, import('../../domain/fleetLanding.js').FleetLandingSignal>} [args.landingSignals]
  *   Per-player fresh fleet-landing signal — the 🎯 row marker + dossier banner.
  * @param {string} [args.searchQuery]  Nickname search (Etap D); when set, the
@@ -501,6 +505,8 @@ export function renderTargets({
   presences,
   presenceHistories,
   fsArcs,
+  collections,
+  hubs,
   landingSignals,
   searchQuery = '',
   allianceSearch,
@@ -695,6 +701,8 @@ export function renderTargets({
       presence: presences ? presences[c.id] : undefined,
       presenceHistory: presenceHistories ? presenceHistories[c.id] : undefined,
       fsArcs: fsArcs ? fsArcs[c.id] : undefined,
+      collection: collections ? collections[c.id] : undefined,
+      hub: hubs ? hubs[c.id] : undefined,
       landing,
       scanBodies,
       linkBase,

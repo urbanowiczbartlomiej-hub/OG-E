@@ -85,6 +85,8 @@ import { readHomeWatch, openHomeArrivals, markHomeArrivalsShown, emptyHomeWatch 
 import { renderPatrolCard } from './patrol.js';
 import { renderHomeWatchCard } from './homeWatch.js';
 import { bracketFsArcs } from '../../domain/fsBracket.js';
+import { collectionModelOf } from '../../domain/collectionModel.js';
+import { hubModelOf } from '../../domain/hubModel.js';
 import { probeActivityObs } from '../../domain/activityObs.js';
 import { readApiCacheFor, apiCacheKeyFor } from '../../state/apiCache.js';
 import { targetReportsKeyFor } from '../../state/targets.js';
@@ -2179,8 +2181,21 @@ const repaintTargets = () => {
   const universePlanets = apiCache.universe ? apiCache.universe.planets : [];
   /** @type {Record<string, import('../../domain/fsBracket.js').FsArc[]>} */
   const fsArcsAcc = {};
+  // Collection model (domain/collectionModel): when each planet was last
+  // emptied, and which planets were emptied together. Universe economy speed
+  // scales every mine; unknown ⇒ 1 (times then read too long ago).
+  /** @type {Record<string, import('../../domain/collectionModel.js').CollectionModel>} */
+  const collectionAcc = {};
+  const economySpeed = Number(apiCache.server?.data?.speed) || 1;
+  // Hub ranking (domain/hubModel): where the fleet stands between fleet-saves.
+  /** @type {Record<string, import('../../domain/hubModel.js').HubModel>} */
+  const hubAcc = {};
   for (const pid of Object.keys(targetReports)) {
     const bucket = targetReports[pid];
+    if (bucket) {
+      const model = collectionModelOf(bucket, { nowS: Math.floor(nowMs / 1000), speed: economySpeed });
+      if (model.bodies.length) collectionAcc[pid] = model;
+    }
     const reports = bucket ? Object.values(bucket).map(latestOf) : [];
     if (!reports.length) continue;
     estimates[pid] = estimateHiddenFleet({
@@ -2211,6 +2226,8 @@ const repaintTargets = () => {
       fleetScaleRes,
     });
     if (arcs.length) fsArcsAcc[pid] = arcs;
+    const hub = hubModelOf(bucket, { collection: collectionAcc[pid], arcs, activity: activityObs[pid] });
+    if (hub.candidates.length) hubAcc[pid] = hub;
     /** @type {Record<string, {ts:number, defPts:number, fleetPts:number}>} */
     const byCoord = {};
     /** @type {Record<string, {ts:number, defPts:number, fleetPts:number}>} */
@@ -2409,6 +2426,8 @@ const repaintTargets = () => {
     presences,
     presenceHistories,
     fsArcs: fsArcsAcc,
+    collections: collectionAcc,
+    hubs: hubAcc,
     landingSignals,
     // Nickname search (Etap D): reveals name-matches incl. excluded players.
     searchQuery: targetSearchQuery,

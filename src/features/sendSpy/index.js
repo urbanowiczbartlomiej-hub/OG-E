@@ -42,6 +42,7 @@ import { bodiesStore } from '../../state/bodies.js';
 import { scansStore } from '../../state/scans.js';
 import { playersStore } from '../../state/players.js';
 import { spiedCoordsByPlayer, spiedMoonsByPlayer } from '../../domain/targetReports.js';
+import { probeHintsOf } from '../../domain/collectionHints.js';
 import { summarizeRoutine, routineBodies } from '../../domain/routine.js';
 import {
   detectAllLandings, detectAllRechecks, detectAllSweeps, strikeMapOf,
@@ -475,6 +476,15 @@ const captureEnv = () => {
     // tier so the button words its claim per rung. Includes the patrol
     // territory's prey when a radius is configured (see above).
     strikes,
+    // Collection-model hints (domain/collectionHints): a second scan that
+    // measures a player's production rate, and the hub when a collection is
+    // due. Proposals only — each is still one tap, one probe.
+    hints: probeHintsOf(reports, {
+      players: cfg.players,
+      nowS: Math.floor(nowMs / 1000),
+      speed: Number(ctx?.server?.speed) || 1,
+      rings,
+    }),
     // Ambiguous-moon re-look windows → boost those systems in the LOOK plan
     // (one look now reads exact minutes and settles the moon-vs-planet order).
     rechecks,
