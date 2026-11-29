@@ -407,7 +407,7 @@ Authoritative logic lives in `pure.js`; this is the summary.
 | Marker | Meaning |
 |---|---|
 | 🟥 red **square** | incoming attack — a foreign aggressive fleet (attack / ACS-attack / espionage / moon-destroy) landing at you |
-| 🟡 "FS" (text) | fleet-save **in motion** — detected by ship-count + flight-time, OR any espionage → 16 |
+| 🟡 "FS" (text) | fleet-save **in motion** — detected by ship-count + flight-time (an espionage → 16 too, but only when it passes the same thresholds; a lone probe parked on 16 gets no marker) |
 | 🟠 "FS" (text) | a detected fleet-save that **landed** and sits exposed — durable (no timer), synced cross-device; clears only when the fleet re-saves/departs that body or you dismiss the landing |
 | 🔴 red **circle** | your attack / spy on a real player |
 | 💙 blue heart | your expedition |
