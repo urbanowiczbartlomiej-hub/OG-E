@@ -533,3 +533,41 @@ describe('deriveSpy — priority ranking (Etap G)', () => {
     expect(typeof ctx.why).toBe('string');
   });
 });
+
+describe('deriveSpy / renderSpy — collection hints', () => {
+  // One watched planet, scanned an hour ago (fresh): no probe is due, and the
+  // look plan is muted by env()'s default galaxyMode.
+  const freshEnv = (over = {}) => env({
+    players: ['42'],
+    universePlanets: [{ coords: '1:2:3', player: 42 }],
+    spiedByPlayer: { 42: { '1:2:3': tsSecAgo(3600_000) } },
+    ...over,
+  });
+
+  it('a "rate" hint proposes a second scan of a fresh planet, worded on the button', () => {
+    expect(deriveSpy(freshEnv()).proposal).toBe(null);
+    const ctx = deriveSpy(freshEnv({ hints: new Map([['1:2:3', 'rate']]) }));
+    expect(ctx.proposal).toBe('probe');
+    expect(ctx.probeHint).toBe('rate');
+    expect(renderSpy(ctx, { have: 5, need: 5 })?.hint).toBe('measure rate');
+  });
+
+  it('a "hub" hint cuts the line past a pending look; a "rate" hint does not', () => {
+    const withLook = { galaxyMode: {} }; // look plan live → never sighted → a look is pending
+    expect(deriveSpy(freshEnv({ ...withLook, hints: new Map([['1:2:3', 'rate']]) })).proposal).toBe('look');
+    const ctx = deriveSpy(freshEnv({ ...withLook, hints: new Map([['1:2:3', 'hub']]) }));
+    expect(ctx.proposal).toBe('probe');
+    expect(renderSpy(ctx, { have: 5, need: 5 })?.hint).toBe('hub window');
+  });
+
+  it('a look inside a collection window says so', () => {
+    const ctx = deriveSpy(freshEnv({
+      galaxyMode: {},
+      sysLookSec: { '1:2': Math.floor(NOW / 1000) - 30 * 60 },
+      collectionWindows: { 42: { untilMs: NOW + 3600_000 } },
+    }));
+    expect(ctx.proposal).toBe('look');
+    expect(ctx.look?.collection).toBe(true);
+    expect(renderSpy(ctx, { have: 5, need: 5 })?.hint).toBe('collection window');
+  });
+});

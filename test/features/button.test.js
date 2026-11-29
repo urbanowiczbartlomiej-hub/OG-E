@@ -424,3 +424,79 @@ describe('eventbox readiness gate (gateUntilEventBox)', () => {
     expect(taps()).toBe(1);
   });
 });
+
+describe('Y layout — the zone used last grows', () => {
+  /** @param {{ focus?: string, onCenterTap?: () => void }} [o] */
+  const makeY = (o = {}) => /** @type {import('../../src/features/shared/button.js').Button} */ (
+    createButton({
+      id: 'oge-test-y',
+      title: 'Y',
+      ringId: 'oge-ring-y',
+      size: 120,
+      fontScale: 0.12,
+      posKey: 'oge_test_y_pos',
+      layout: 'y',
+      ...o,
+      zones: [
+        { key: 'a', id: 'oge-y-a', bg: 'green', onTap: () => {}, sector: 'top', glyph: '<circle cx="32" cy="32" r="8"/>' },
+        { key: 'b', id: 'oge-y-b', bg: 'teal', onTap: () => {}, sector: 'right' },
+        { key: 'c', id: 'oge-y-c', bg: 'blue', onTap: () => {}, sector: 'left' },
+      ],
+    })
+  );
+  /** The wedge's two outer rim points, as angles clockwise from straight up.
+   *  @param {string} id @returns {number[]} */
+  const edges = (id) => {
+    const style = document.getElementById(id)?.getAttribute('style') ?? '';
+    const pts = /polygon\(([^)]*)\)/.exec(style)?.[1].split(',').map((p) => p.trim().split(/\s+/).map(parseFloat)) ?? [];
+    /** @param {number[]} p */
+    const ang = (p) => Math.round(((Math.atan2(p[0] - 50, 50 - p[1]) * 180) / Math.PI + 360) % 360);
+    return [ang(pts[1]), ang(pts[pts.length - 1])];
+  };
+  /** @param {number[]} e @returns {number} the wedge's width in degrees */
+  const width = (e) => (e[1] - e[0] + 360) % 360;
+
+  afterEach(() => { document.getElementById('oge-test-y')?.remove(); });
+
+  it('starts as three equal thirds', () => {
+    makeY();
+    expect(['oge-y-a', 'oge-y-b', 'oge-y-c'].map((id) => width(edges(id)))).toEqual([120, 120, 120]);
+  });
+
+  it('the top zone takes the upper half; a side zone takes the middle of the bottom', () => {
+    const ctl = makeY();
+    ctl.setFocus('a');
+    expect(['oge-y-a', 'oge-y-b', 'oge-y-c'].map((id) => width(edges(id)))).toEqual([180, 90, 90]);
+    ctl.setFocus('b');
+    expect(['oge-y-a', 'oge-y-b', 'oge-y-c'].map((id) => width(edges(id)))).toEqual([120, 150, 90]);
+    ctl.setFocus('c');
+    expect(['oge-y-a', 'oge-y-b', 'oge-y-c'].map((id) => width(edges(id)))).toEqual([120, 90, 150]);
+    ctl.setFocus(null);
+    expect(['oge-y-a', 'oge-y-b', 'oge-y-c'].map((id) => width(edges(id)))).toEqual([120, 120, 120]);
+  });
+
+  it('an enlarged wedge contains its plain self — a finger that hit it keeps hitting it', () => {
+    const ctl = makeY();
+    const plain = edges('oge-y-b');
+    ctl.setFocus('b');
+    const grown = edges('oge-y-b');
+    expect(grown[0]).toBeLessThanOrEqual(plain[0]);
+    expect(grown[1]).toBeGreaterThanOrEqual(plain[1]);
+  });
+
+  it('can start focused, and a shrunk zone\'s label runs smaller', () => {
+    makeY({ focus: 'b' });
+    expect(width(edges('oge-y-b'))).toBe(150);
+    const small = document.querySelector(`#oge-y-c .${LABEL_CLASS}`)?.getAttribute('style') ?? '';
+    const full = document.querySelector(`#oge-y-b .${LABEL_CLASS}`)?.getAttribute('style') ?? '';
+    expect(small).toContain('font-size: 0.9em');
+    expect(full).not.toContain('font-size: 0.9em');
+  });
+
+  it('a tap on the centre node calls onCenterTap, not a zone', () => {
+    let centre = 0;
+    makeY({ onCenterTap: () => { centre += 1; } });
+    /** @type {HTMLElement} */ (document.querySelector('#oge-test-y .oge-lens')).click();
+    expect(centre).toBe(1);
+  });
+});

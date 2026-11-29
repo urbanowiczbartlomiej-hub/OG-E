@@ -20,6 +20,7 @@ import {
   spyFleet,
   pairTarget,
   pairedOriginKeys,
+  fsCollectTarget,
 } from '../../src/features/dailyRun/pure.js';
 import {
   TARGET_PLANET,
@@ -228,5 +229,28 @@ describe('pairTarget / pairedOriginKeys (Drop / Up)', () => {
       { origin: null, dest: planet, mission: MISSION_DEPLOYMENT }, // unknown origin ✗
     ]);
     expect([...keys]).toEqual(['4:470:15:3']);
+  });
+});
+
+describe('fsCollectTarget — a NEW fleet-save decides the Send All target, once', () => {
+  const a = { id: 'eventRow-10', landingKey: '1:2:3:3' };
+  const b = { id: 'eventRow-12', landingKey: '4:5:6:1' };
+
+  it('the first look only records what is in flight', () => {
+    expect(fsCollectTarget([a], null)).toEqual({ target: null, seen: ['eventRow-10'] });
+  });
+
+  it('a fleet-save seen before never moves the target again', () => {
+    expect(fsCollectTarget([a], ['eventRow-10']).target).toBe(null);
+  });
+
+  it('a new one sets its landing body; of several the latest launch wins', () => {
+    expect(fsCollectTarget([a, b], []).target).toEqual({ galaxy: 4, system: 5, position: 6, type: 1 });
+    expect(fsCollectTarget([a, b], ['eventRow-12']).target).toEqual({ galaxy: 1, system: 2, position: 3, type: 3 });
+  });
+
+  it('an unreadable landing body is skipped; ids are remembered either way', () => {
+    expect(fsCollectTarget([{ id: 'eventRow-9' }, { id: 'eventRow-8', landingKey: '1:2:3:2' }], []))
+      .toEqual({ target: null, seen: ['eventRow-9', 'eventRow-8'] });
   });
 });

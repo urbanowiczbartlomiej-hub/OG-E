@@ -39,6 +39,8 @@ const COLLECT_DEFAULTS = /** @type {const} */ ({
   collectMission: MISSION_DEPLOYMENT,
   collectShips: 'most',
   collectResources: 'most',
+  collectNext: true,
+  pairMission: MISSION_DEPLOYMENT,
   pairShips: 'most',
   pairResources: 'most',
   pairNext: true,
@@ -312,5 +314,16 @@ describe('parseDailyRunRoutes (pure)', () => {
     });
     expect(r.collectShips).toBe('most');
     expect(r.collectResources).toBe('most');
+  });
+});
+
+describe('parseDailyRunRoutes — Drop / Up mission and Send All next', () => {
+  it('default to Deployment and "walk on"; explicit values pass through', () => {
+    const d = parseDailyRunRoutes({});
+    expect(d.pairMission).toBe(MISSION_DEPLOYMENT);
+    expect(d.collectNext).toBe(true);
+    const set = parseDailyRunRoutes({ pairMission: 3, collectNext: false });
+    expect(set.pairMission).toBe(3);
+    expect(set.collectNext).toBe(false);
   });
 });

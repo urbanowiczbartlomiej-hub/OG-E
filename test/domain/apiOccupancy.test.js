@@ -610,3 +610,10 @@ describe('buildScanMapFromIndex', () => {
     });
   });
 });
+
+describe('parseServerData — economy speed', () => {
+  it('reads <speed> (it multiplies every mine)', () => {
+    expect(parseServerData('<serverData timestamp="1"><speed>8</speed><galaxies>6</galaxies></serverData>').speed).toBe(8);
+    expect(parseServerData('<serverData timestamp="1"><galaxies>6</galaxies></serverData>').speed).toBeUndefined();
+  });
+});

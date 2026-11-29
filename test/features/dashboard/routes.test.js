@@ -187,6 +187,8 @@ describe('build a route by clicking', () => {
       collectMission: MISSION_DEPLOYMENT,
       collectShips: 'most',
       collectResources: 'most',
+      collectNext: true,
+      pairMission: MISSION_DEPLOYMENT,
       pairShips: 'most',
       pairResources: 'most',
       pairNext: true,
@@ -323,7 +325,7 @@ describe('new route options — multi-ship / mission / pause / custom target', (
     expect(saved.fleet[0].shipId).toBe(SHIP_LARGE_CARGO);
   });
 
-  it('saves a non-default mission chosen from the dropdown', async () => {
+  it('saves a non-default mission chosen on the four-way toggle', async () => {
     seedBodies([
       { cp: 101, name: 'K1', ...moon(4, 467, 15) },
       { cp: 200, name: 'P2', ...planet(5, 172, 8) },
@@ -335,7 +337,11 @@ describe('new route options — multi-ship / mission / pause / custom target', (
     $('#routesAddBtn').click();
     pick('add-source', '4:467:15:3');
     pick('add-target', '5:172:8:1');
-    pick('mission', String(MISSION_TRANSPORT));
+    // Mission is a segmented toggle (one button per catalogue mission), not a select.
+    const seg = /** @type {HTMLElement} */ (list().querySelector('[data-role="mission"]'));
+    expect(seg.querySelectorAll('button')).toHaveLength(4);
+    /** @type {HTMLButtonElement} */ (seg.querySelector(`button[data-value="${MISSION_TRANSPORT}"]`)).click();
+    expect(seg.dataset.value).toBe(String(MISSION_TRANSPORT));
     await settle();
 
     expect(/** @type {any} */ (store.get(ROUTES_KEY)).routes[0].mission).toBe(MISSION_TRANSPORT);
@@ -550,5 +556,31 @@ describe('Send All collect config chips (mission / ships / resources)', () => {
     click('routesPairNext', 'off');
     await flush();
     expect(store.get(ROUTES_KEY)).toMatchObject({ pairNext: false });
+  });
+
+  it('Drop / Up has its own Mission and Send All its own Next — saved on the spot', async () => {
+    document.body.insertAdjacentHTML('beforeend', `
+      <div class="chip-group seg" id="routesPairMission" data-value="4">
+        <button type="button" data-value="4">Deployment</button>
+        <button type="button" data-value="3">Transport</button>
+      </div>
+      <div class="chip-group seg" id="routesCollectNext" data-value="on">
+        <button type="button" data-value="on">On</button>
+        <button type="button" data-value="off">Off</button>
+      </div>`);
+    store.set(ROUTES_KEY, { routes: [], collectTarget: null });
+    install().refresh();
+    await flush();
+    /** @param {string} id @param {string} v */
+    const tap = (id, v) => /** @type {HTMLButtonElement} */ (
+      document.querySelector(`#${id} button[data-value="${v}"]`)).click();
+
+    tap('routesPairMission', String(MISSION_TRANSPORT));
+    await flush();
+    expect(store.get(ROUTES_KEY)).toMatchObject({ pairMission: MISSION_TRANSPORT, collectNext: true });
+
+    tap('routesCollectNext', 'off');
+    await flush();
+    expect(store.get(ROUTES_KEY)).toMatchObject({ pairMission: MISSION_TRANSPORT, collectNext: false });
   });
 });

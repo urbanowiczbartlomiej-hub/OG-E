@@ -209,3 +209,26 @@ describe('buildScanPlan — ranking', () => {
     expect(entries[0].why).not.toMatch(/queue|scheduled|due/i);
   });
 });
+
+describe('buildScanPlan — collection hints', () => {
+  const planets = [{ coords: '1:2:3', player: 7 }, { coords: '1:2:4', player: 7 }];
+  const fresh = { 7: { '1:2:3': tsSecAgo(3600_000), '1:2:4': tsSecAgo(3600_000) } };
+  const env = { players: ['7'], universePlanets: planets, spiedByPlayer: fresh, nowMs: NOW };
+
+  it('a freshly scanned planet is not in the plan — unless a hint asks for it', () => {
+    expect(buildScanPlan(/** @type {any} */ (env)).entries).toHaveLength(0);
+    const { entries } = buildScanPlan(/** @type {any} */ ({ ...env, hints: new Map([['1:2:3', 'rate']]) }));
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ position: 3, hint: 'rate' });
+    expect(entries[0].why).toContain('measure rate');
+  });
+
+  it('a hub hint outranks a rate hint, and both stay below a strike', () => {
+    const { entries } = buildScanPlan(/** @type {any} */ ({
+      ...env, hints: new Map([['1:2:3', 'rate'], ['1:2:4', 'hub']]),
+    }));
+    expect(entries.map((e) => e.hint)).toEqual(['hub', 'rate']);
+    expect(entries[0].why).toContain('hub window');
+    expect(entries[0].priority).toBeLessThan(100); // STRIKE_BOOST
+  });
+});

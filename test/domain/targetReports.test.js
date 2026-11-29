@@ -198,3 +198,24 @@ describe('spiedCoordsByPlayer', () => {
     expect(spiedCoordsByPlayer(/** @type {any} */ (undefined))).toEqual({});
   });
 });
+
+describe('toLite — what the collection model needs', () => {
+  it('keeps metal / crystal / deuterium apart, and the mine + storage levels', () => {
+    const lite = toLite(/** @type {any} */ ({
+      timestamp: 1700000000, metal: 10, crystal: 20, deuterium: 30, resources: 60,
+      buildings: { 1: 30, 2: 25, 3: 24, 22: 12, 23: 9, 24: 8 },
+      revealed: { resources: true, fleet: true, defense: true, buildings: true, research: true },
+    }));
+    expect(lite.res).toEqual([10, 20, 30]);
+    expect(lite.lv).toEqual([30, 25, 24, 12, 9, 8]);
+  });
+
+  it('no levels from a report that did not show buildings', () => {
+    const lite = toLite(/** @type {any} */ ({
+      timestamp: 1700000000, metal: 10, crystal: 20, deuterium: 30, buildings: {},
+      revealed: { resources: true, fleet: true, defense: true, buildings: false, research: false },
+    }));
+    expect(lite.res).toEqual([10, 20, 30]);
+    expect(lite.lv).toBeUndefined();
+  });
+});

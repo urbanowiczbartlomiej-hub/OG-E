@@ -291,3 +291,29 @@ describe('buildGalaxyPlan', () => {
     }).entries).toHaveLength(0); // player muted
   });
 });
+
+describe('buildGalaxyPlan — collection window', () => {
+  const T = 1_800_000_000;
+  const env = {
+    players: ['7'], universePlanets: [{ coords: '1:2:3', player: 7 }], rings: {},
+    sysLookSec: { '1:2': T - 30 * 60 }, nowMs: T * 1000, staleMs: 6 * 3600 * 1000,
+  };
+
+  it('a system looked at 30 min ago is fresh — until the player\'s window opens', () => {
+    expect(buildGalaxyPlan(/** @type {any} */ (env)).entries).toHaveLength(0);
+    const { entries } = buildGalaxyPlan(/** @type {any} */ ({
+      ...env, collectionWindows: { 7: { untilMs: (T + 3600) * 1000 } },
+    }));
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ collection: true, why: 'collection window' });
+  });
+
+  it('inside the window a look 5 min old is still fresh; a closed window changes nothing', () => {
+    expect(buildGalaxyPlan(/** @type {any} */ ({
+      ...env, sysLookSec: { '1:2': T - 5 * 60 }, collectionWindows: { 7: { untilMs: (T + 3600) * 1000 } },
+    })).entries).toHaveLength(0);
+    expect(buildGalaxyPlan(/** @type {any} */ ({
+      ...env, collectionWindows: { 7: { untilMs: (T - 60) * 1000 } },
+    })).entries).toHaveLength(0);
+  });
+});

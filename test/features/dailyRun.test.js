@@ -623,7 +623,9 @@ describe('collect order builder — ship/resource/mission selection from store c
    * @returns {{ sendMost: () => number, allRes: () => number, mostRes: () => number,
    *   ops: () => Array<{ op: string, args: any }> }}
    */
-  const buildOrderProbe = () => {
+  /** @param {{ selected?: number }} [probeOpts]  `selected`: what the page
+   *  answers to the courier's "how many ships are selected?" after send-most. */
+  const buildOrderProbe = (probeOpts = {}) => {
     document.body.insertAdjacentHTML('beforeend', `
       <div id="planetList">
         <div class="smallplanet hightlightPlanet" id="planet-100"><span class="planet-koords">[4:472:15]</span></div>
@@ -669,6 +671,8 @@ describe('collect order builder — ship/resource/mission selection from store c
       } else if (op === 'selectMission') {
         res.data = { available: true };
         setTimeout(() => document.getElementById('dispatchFleet')?.classList.remove('off'), 0);
+      } else if (op === 'selectedCount' && probeOpts.selected !== undefined) {
+        res.data = { totalSelected: probeOpts.selected };
       }
       document.dispatchEvent(new CustomEvent('oge:fd:res', { detail: res }));
     };
@@ -710,6 +714,46 @@ describe('collect order builder — ship/resource/mission selection from store c
     expect(p.allRes()).toBe(0);
     // mission flows straight through.
     expect(missionOf(p.ops())).toBe(3);
+  });
+
+  it('send-most that selects NOTHING (only the AGR reserve here) says "Reserve" instead of stalling', async () => {
+    enable();
+    installDailyRun();
+    openEventBoxGate();
+    dailyRunRoutesStore.set({
+      routes: [],
+      collectTarget: { galaxy: 4, system: 472, position: 15, type: TARGET_MOON },
+      collectMission: 4,
+      collectShips: 'most',
+      collectResources: 'most',
+      collectNext: false, // stay here: no walk-on to the next body
+    });
+    const p = buildOrderProbe({ selected: 0 });
+    const zone = /** @type {HTMLElement} */ (document.getElementById('oge-fs-collect-zone'));
+    zone.click();
+    await until(() => zone.textContent?.includes('Reserve'));
+    expect(p.sendMost()).toBe(1);
+    // Nothing was aimed or continued — the walk stopped at the empty selection.
+    expect(p.ops().some((o) => o.op === 'setTarget')).toBe(false);
+  });
+
+  it('with Next on, a reserve-only body moves the run to the next one', async () => {
+    enable();
+    installDailyRun();
+    openEventBoxGate();
+    dailyRunRoutesStore.set({
+      routes: [],
+      collectTarget: { galaxy: 4, system: 472, position: 15, type: TARGET_MOON },
+      collectMission: 4,
+      collectShips: 'most',
+      collectResources: 'most',
+    });
+    buildOrderProbe({ selected: 0 });
+    navTarget = null;
+    /** @type {HTMLElement} */ (document.getElementById('oge-fs-collect-zone')).click();
+    await until(() => !!navTarget);
+    expect(navTarget).toContain('component=fleetdispatch');
+    expect(navTarget).toContain('cp=200');
   });
 
   it('all/all → explicit selectShips (not send-most) and all resources', async () => {
