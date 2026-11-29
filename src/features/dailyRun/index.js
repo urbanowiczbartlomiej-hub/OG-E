@@ -68,6 +68,9 @@
 // @see ../shared/draggableButton.js — drag + focus persistence.
 
 import { settingsStore } from '../../state/settings.js';
+import { readDailyRunFsSeen, writeDailyRunFsSeen } from '../../state/dailyRunFsSeen.js';
+import { readFleetSaveEntries } from '../../state/fleetSaveSet.js';
+import { readDailyRunFocus, writeDailyRunFocus, clearDailyRunFocus } from '../../state/dailyRunFocus.js';
 import { parseUniverseId } from '../../lib/universeId.js';
 import { safeLS } from '../../lib/storage.js';
 import { MOON_ICON_URL } from '../../lib/gameDom.js';
@@ -75,6 +78,7 @@ import {
   dailyRunRoutesStore,
   flushDailyRunRoutesStore,
   stampDailyRunRoutesChanged,
+  whenDailyRunRoutesHydrated,
   DAILY_RUN_REDIRECT_KEY,
   DAILY_RUN_LANDING_KEY,
 } from '../../state/dailyRunRoutes.js';
@@ -115,6 +119,7 @@ import {
   spyFleet,
   pairTarget,
   pairedOriginKeys,
+  fsCollectTarget,
 } from './pure.js';
 import {
   readCurrentBody,
@@ -541,17 +546,21 @@ const stashMicroRedirect = () => {
 };
 
 /**
- * Stash the post-send redirect for a COLLECT send: the next body still
- * needing collection (same kind as the one we're sending from — planet
- * runs hop planets, moon runs hop moons), already aimed at the collect
- * target. No redirect (clears the key) when nothing's left — the game's
- * own redirect stands.
+ * Stash the post-send redirect for a COLLECT send: with `Next` on, the next
+ * body still needing collection (same kind as the one we're sending from —
+ * planet runs hop planets, moon runs hop moons), already aimed at the collect
+ * target; no redirect when nothing's left — the game's own redirect stands.
+ * With `Next` off, this same body (as Drop / Up does).
  *
  * @param {import('../../state/dailyRunRoutes.js').TargetCoord | null} target
  * @returns {void}
  */
 const stashCollectRedirect = (target) => {
   if (!target) return;
+  if (dailyRunRoutesStore.get().collectNext === false) {
+    stashRedirect(bareFleetdispatchUrl(urlParam('cp')));
+    return;
+  }
   const nextCp = findNextCollectSourceCp(
     collectedOriginKeys(target),
     coordTypeKey(target),
@@ -711,7 +720,7 @@ const buildOrder = (mode) => {
         spec: { kind: 'all' },
         selectMostShips: cfg.pairShips !== 'all',
         target,
-        mission: MISSION_DEPLOYMENT,
+        mission: cfg.pairMission ?? MISSION_DEPLOYMENT,
         resources: cfg.pairResources === 'all' ? 'all' : 'most',
         owner: OWNER_FS,
       },
@@ -754,6 +763,8 @@ const reasonLabel = (reason) => {
     case 'noShip': return { text: 'No ship', tone: TONE_ERROR };
     case 'noMoon': return { text: 'No moon', tone: TONE_ERROR };
     case 'reserved': return { text: 'Reserved', tone: TONE_ERROR };
+    // Not a failure: everything here is inside the player's AGR reserve.
+    case 'reserveOnly': return { text: 'Reserve', tone: TONE_WAIT };
     case 'mission': return { text: 'Bad target', tone: TONE_ERROR };
     case 'notReady': return { text: 'Wait…', tone: TONE_WAIT };
     case 'noFleet2': return { text: 'Error', tone: TONE_ERROR, retry: true };
@@ -923,6 +934,26 @@ const handleZone = async (mode) => {
   busy = false;
   dimAll(false);
   if (!r.ok) {
+    // "Most" left nothing to send: this body holds only the AGR reserve. For
+    // the run that is the same as an empty body — so with Next on, the tap
+    // moves on to the next one instead of stalling the series here.
+    if (r.reason === 'reserveOnly' && mode !== 'micro') {
+      const cfg = dailyRunRoutesStore.get();
+      const walkOn = mode === 'pair' ? cfg.pairNext !== false : cfg.collectNext !== false;
+      const nextCp = !walkOn
+        ? null
+        : mode === 'pair'
+          ? nextPairSourceCp()
+          : findNextCollectSourceCp(
+              collectedOriginKeys(built.order.target),
+              coordTypeKey(built.order.target),
+              collectSourceType(),
+            );
+      if (nextCp) {
+        location.href = bareFleetdispatchUrl(nextCp);
+        return;
+      }
+    }
     const fail = reasonLabel(r.reason);
     // fleet1 → fleet2 failure → sticky, tap-to-reload Error; other verdicts fade.
     if (fail.retry) paintZoneError(zone, fail.text);
@@ -933,9 +964,60 @@ const handleZone = async (mode) => {
   refresh();
 };
 
-const onMicroClick = () => void handleZone('micro');
-const onCollectClick = () => void handleZone('collect');
-const onPairClick = () => void handleZone('pair');
+/**
+ * The zone the player just used grows (the other two shrink) and stays that
+ * way across the reload a send causes — a run is a series of taps on ONE zone,
+ * and a third of the button is a small target on a phone. Only ever a response
+ * to the player's own tap or hold; the layout never moves by itself.
+ *
+ * @param {ZoneKey} mode
+ */
+const focusZone = (mode) => {
+  if (readDailyRunFocus() === mode) return;
+  writeDailyRunFocus(mode);
+  controller?.setFocus(mode);
+};
+
+/**
+ * How long after an event-list refresh we look for a new fleet-save: the alarm
+ * clock's own scan of that same refresh publishes the detected set a moment
+ * later, and we read what it published.
+ */
+const FS_TARGET_LOOK_MS = 600;
+
+/**
+ * A newly launched fleet-save moves the Send All target to where it lands (see
+ * {@link fsCollectTarget} for the rule). Holding Send All still sets the target
+ * by hand, and that choice stays until the next NEW fleet-save.
+ *
+ * Reads only what the alarm clock already detected from the player's own
+ * fleets; writes only OG-E's own setting. Waits for the route store to load so
+ * the write can never land on a not-yet-loaded (empty) config.
+ *
+ * @returns {Promise<void>}
+ */
+const followNewFleetSave = async () => {
+  await whenDailyRunRoutesHydrated();
+  const { target, seen } = fsCollectTarget(readFleetSaveEntries(), readDailyRunFsSeen());
+  writeDailyRunFsSeen(seen);
+  if (!target) return;
+  const cur = dailyRunRoutesStore.get().collectTarget;
+  if (cur && coordTypeKey(cur) === coordTypeKey(target)) return;
+  dailyRunRoutesStore.update((prev) => ({ ...prev, collectTarget: target }));
+  flushDailyRunRoutesStore();
+  void stampDailyRunRoutesChanged();
+  refresh();
+};
+
+/** Centre tap: back to three equal thirds. */
+const onCenterClick = () => {
+  clearDailyRunFocus();
+  controller?.setFocus(null);
+};
+
+const onMicroClick = () => { focusZone('micro'); void handleZone('micro'); };
+const onCollectClick = () => { focusZone('collect'); void handleZone('collect'); };
+const onPairClick = () => { focusZone('pair'); void handleZone('pair'); };
 
 /** Grey a zone out (or restore it) to show it's working / locked. Routed
  * through the shared controller's `setDim` — NOT a direct `zone.style.opacity`
@@ -966,6 +1048,7 @@ const dimAll = (on) => {
  * @returns {void}
  */
 const onSetTargetClick = () => {
+  focusZone('collect');
   const collectZone = document.getElementById(FS_COLLECT_ZONE_ID);
   const body = readCurrentBody();
   if (!body) {
@@ -1150,7 +1233,13 @@ export const installDailyRun = () => {
   // Permanent repaint on EVERY later eventbox refresh — keeps "N left" prompt
   // (and corrects a count first painted when the gate opened via the fallback
   // before the first XHR landed) without waiting on the 1 Hz ticker.
-  const onEventBoxLoaded = () => refresh();
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let fsLookTimer = null;
+  const onEventBoxLoaded = () => {
+    refresh();
+    if (fsLookTimer) clearTimeout(fsLookTimer);
+    fsLookTimer = setTimeout(() => void followNewFleetSave(), FS_TARGET_LOOK_MS);
+  };
   document.addEventListener(EVENT_BOX_LOADED_EVENT, onEventBoxLoaded);
 
   const mount = () => {
@@ -1170,6 +1259,9 @@ export const installDailyRun = () => {
       holdMs: LONG_PRESS_MS,
       // Cut like a Y: micro on top, Drop / Up lower-left, Send All lower-right.
       layout: 'y',
+      // The zone used last on this device starts enlarged.
+      focus: readDailyRunFocus() ?? undefined,
+      onCenterTap: onCenterClick,
       zones: [
         {
           key: 'micro',
@@ -1268,6 +1360,7 @@ export const installDailyRun = () => {
       unsubRoutes();
       unsubTicker();
       document.removeEventListener(EVENT_BOX_LOADED_EVENT, onEventBoxLoaded);
+      if (fsLookTimer) clearTimeout(fsLookTimer);
       stopGate();
       if (settleTimer) clearTimeout(settleTimer);
       if (flashTimer !== null) {

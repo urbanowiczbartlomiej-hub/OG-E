@@ -211,3 +211,42 @@ export const pairedOriginKeys = (fleetLegs) => {
   }
   return set;
 };
+
+/** @param {string} id @returns {number} The fleet number inside `eventRow-<n>`. */
+const fleetNo = (id) => Number(/(\d+)\s*$/.exec(id)?.[1] ?? 0);
+
+/**
+ * Should a fleet-save move the Send All target — and where to?
+ *
+ * The rule is "the fleet-save launched LAST decides, ONCE": only a fleet-save
+ * not seen on an earlier look counts (so the target is not rewritten on every
+ * scan, and a target the player then sets by hand stays until the next new
+ * fleet-save). Of several new ones the highest fleet number wins — the game
+ * numbers fleets in launch order. The target is where that fleet LANDS (its
+ * destination, or its origin on a return leg): the body the fleet will sit on,
+ * which is where the planets' ships and resources are wanted.
+ *
+ * The very first look (`seen === null`) only records what is in flight.
+ *
+ * @param {Array<{ id: string, landingKey?: string }>} entries  Detected fleet-saves.
+ * @param {string[] | null} seen  Ids seen on earlier looks; `null` = never looked.
+ * @returns {{ target: import('../../domain/dailyRunRoutes.js').TargetCoord | null, seen: string[] }}
+ *   `target`: the new Send All target, or `null` for "leave it". `seen`: what
+ *   to remember for the next look.
+ */
+export const fsCollectTarget = (entries, seen) => {
+  const ids = entries.map((e) => e.id);
+  if (seen === null) return { target: null, seen: ids };
+  const known = new Set(seen);
+  const fresh = entries
+    .filter((e) => !known.has(e.id))
+    .sort((a, b) => fleetNo(b.id) - fleetNo(a.id));
+  for (const e of fresh) {
+    const [galaxy, system, position, type] = String(e.landingKey ?? '').split(':').map(Number);
+    // Only a planet (1) or a moon (3) is a place a fleet sits on.
+    if ([galaxy, system, position].every((n) => Number.isInteger(n) && n > 0) && (type === 1 || type === 3)) {
+      return { target: { galaxy, system, position, type }, seen: ids };
+    }
+  }
+  return { target: null, seen: ids };
+};

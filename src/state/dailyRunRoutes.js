@@ -66,6 +66,10 @@ import { currentUniverseKey } from './universeKey.js';
  *   `'all'` (explicit fill) or `'most'` (AGR "send most" — leaves a reserve).
  * @property {'all' | 'most'} collectResources  How "Send All" loads cargo:
  *   `'all'` (#allresources) or `'most'` (#mostresources — leaves a reserve).
+ * @property {boolean} [collectNext]  "Send All" walks on to the next body
+ *   still needing collection after a send. Absent ⇒ `true`.
+ * @property {number} [pairMission]  Mission id Drop / Up sends with. Absent ⇒
+ *   {@link MISSION_DEPLOYMENT}.
  * @property {'all' | 'most'} [pairShips]  Same choice for Drop / Up (own moon ↔
  *   own planet). Absent ⇒ `'most'`.
  * @property {'all' | 'most'} [pairResources]  Drop / Up cargo load. Absent ⇒ `'most'`.
@@ -174,6 +178,8 @@ const emptyConfig = () => ({
   collectMission: MISSION_DEPLOYMENT,
   collectShips: 'most',
   collectResources: 'most',
+  collectNext: true,
+  pairMission: MISSION_DEPLOYMENT,
   pairShips: 'most',
   pairResources: 'most',
   pairNext: true,

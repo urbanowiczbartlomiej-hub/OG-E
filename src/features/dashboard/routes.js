@@ -93,6 +93,8 @@ export const installRoutes = ({ getUniverseId }) => {
   const collectMissionChips = document.getElementById('routesCollectMission');
   const collectShipsChips = document.getElementById('routesCollectShips');
   const collectResourcesChips = document.getElementById('routesCollectResources');
+  const collectNextChips = document.getElementById('routesCollectNext');
+  const pairMissionChips = document.getElementById('routesPairMission');
   const pairShipsChips = document.getElementById('routesPairShips');
   const pairResourcesChips = document.getElementById('routesPairResources');
   const pairNextChips = document.getElementById('routesPairNext');
@@ -112,6 +114,8 @@ export const installRoutes = ({ getUniverseId }) => {
    *   collectMission: number,
    *   collectShips: 'all' | 'most',
    *   collectResources: 'all' | 'most',
+   *   collectNext: boolean,
+   *   pairMission: number,
    *   pairShips: 'all' | 'most',
    *   pairResources: 'all' | 'most',
    *   pairNext: boolean,
@@ -147,11 +151,13 @@ export const installRoutes = ({ getUniverseId }) => {
     }
   };
 
-  /** Reflect {@link model}'s collect config onto the three Send-All chip groups. */
+  /** Reflect {@link model}'s Send All + Drop / Up config onto their chip groups. */
   const syncCollectChips = () => {
     setChipValue(collectMissionChips, String(model.collectMission));
     setChipValue(collectShipsChips, model.collectShips);
     setChipValue(collectResourcesChips, model.collectResources);
+    setChipValue(collectNextChips, model.collectNext ? 'on' : 'off');
+    setChipValue(pairMissionChips, String(model.pairMission));
     setChipValue(pairShipsChips, model.pairShips);
     setChipValue(pairResourcesChips, model.pairResources);
     setChipValue(pairNextChips, model.pairNext ? 'on' : 'off');
@@ -469,27 +475,33 @@ export const installRoutes = ({ getUniverseId }) => {
 
     // Mission. The game validates the mission against each target on send,
     // so an illegal combo surfaces in-game as "Bad target" rather than here.
-    const missionWrap = mk('div', 'display:flex;align-items:center;gap:8px;margin:10px 0;');
+    // Wraps so the four chips drop under the label on a narrow phone.
+    const missionWrap = mk('div', 'display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0;');
     missionWrap.appendChild(mk('span', 'color:#8aa;font-size:12px;', 'Mission'));
-    const missionSel = /** @type {HTMLSelectElement} */ (
-      mk('select', 'background:#0d1620;color:#cfe;border:1px solid #244;border-radius:6px;padding:4px 6px;font-size:12px;')
-    );
-    missionSel.dataset.role = 'mission';
+    // A segmented toggle (the dashboard's usual .chip-group.seg), not a select:
+    // four short choices read at a glance and take one tap.
+    const missionSeg = mk('div', '');
+    missionSeg.className = 'chip-group seg';
+    missionSeg.dataset.role = 'mission';
     const curMission = route.mission ?? MISSION_DEPLOYMENT;
-    for (const o of MISSION_OPTIONS) {
-      const opt = /** @type {HTMLOptionElement} */ (mk('option', '', o.label));
-      opt.value = String(o.id);
-      missionSel.appendChild(opt);
+    // Unknown mission id (e.g. synced from a newer build) → keep it as a chip.
+    const missionChoices = MISSION_OPTIONS.some((o) => o.id === curMission)
+      ? MISSION_OPTIONS
+      : [...MISSION_OPTIONS, { id: curMission, label: `Mission ${curMission}` }];
+    for (const o of missionChoices) {
+      const b = /** @type {HTMLButtonElement} */ (mk('button', '', o.label));
+      b.type = 'button';
+      b.dataset.value = String(o.id);
+      b.addEventListener('click', () => {
+        if (route.mission === o.id) return;
+        route.mission = o.id;
+        setChipValue(missionSeg, String(o.id));
+        autosave.schedule();
+      });
+      missionSeg.appendChild(b);
     }
-    // Unknown mission id (e.g. synced from a newer build) → keep an option.
-    if (!MISSION_OPTIONS.some((o) => o.id === curMission)) {
-      const opt = /** @type {HTMLOptionElement} */ (mk('option', '', `Mission ${curMission}`));
-      opt.value = String(curMission);
-      missionSel.appendChild(opt);
-    }
-    missionSel.value = String(curMission);
-    missionSel.addEventListener('change', () => { route.mission = parseInt(missionSel.value, 10); autosave.schedule(); });
-    missionWrap.appendChild(missionSel);
+    setChipValue(missionSeg, String(curMission));
+    missionWrap.appendChild(missionSeg);
     card.appendChild(missionWrap);
 
     // Targets (ordered).
@@ -620,8 +632,14 @@ export const installRoutes = ({ getUniverseId }) => {
     // ── synchronous snapshot ──
     const persistable = clone(persistableRoutes());
     const pending = model.routes.length - persistable.length;
-    const { collectMission, collectShips, collectResources, pairShips, pairResources, pairNext } = model;
-    const knobs = { collectMission, collectShips, collectResources, pairShips, pairResources, pairNext };
+    const {
+      collectMission, collectShips, collectResources, collectNext,
+      pairMission, pairShips, pairResources, pairNext,
+    } = model;
+    const knobs = {
+      collectMission, collectShips, collectResources, collectNext,
+      pairMission, pairShips, pairResources, pairNext,
+    };
 
     // Preserve the in-game-set collect target; we only own `routes` (the
     // collect + Drop/Up knobs ride along from the same model that
@@ -692,6 +710,16 @@ export const installRoutes = ({ getUniverseId }) => {
     const res = v === 'all' ? 'all' : 'most';
     model.collectResources = res;
     void writeCollectConfig({ collectResources: res });
+  });
+  wireCollectChips(collectNextChips, (v) => {
+    model.collectNext = v !== 'off';
+    void writeCollectConfig({ collectNext: model.collectNext });
+  });
+  wireCollectChips(pairMissionChips, (v) => {
+    const mission = parseInt(v, 10);
+    if (mission !== MISSION_DEPLOYMENT && mission !== MISSION_TRANSPORT) return;
+    model.pairMission = mission;
+    void writeCollectConfig({ pairMission: mission });
   });
   wireCollectChips(pairShipsChips, (v) => {
     const ships = v === 'all' ? 'all' : 'most';

@@ -28,6 +28,9 @@
 // Ops:
 //   selectShips  { ships:[{id,count}] } → reset + selectShip each + refresh;
 //                  data { totalSelected }
+//   selectedCount{} → how many ships are selected right now; data
+//                  { totalSelected }. Read-only — lets the courier see what
+//                  AGR's "send most" actually picked.
 //   setTarget    { galaxy, system, position, type } → write AGR's fleet1
 //                  coord inputs + click the planet/moon type span (AGR
 //                  action:42). AGR applies the target and fires the game's
@@ -265,6 +268,11 @@ const runCommand = async (fd, cmd) => {
           ? fd.getTotalNumberOfShipsSelected()
           : 0;
       return { ok: totalSelected > 0, data: { totalSelected } };
+    }
+
+    case 'selectedCount': {
+      if (typeof fd.getTotalNumberOfShipsSelected !== 'function') return { ok: false };
+      return { ok: true, data: { totalSelected: fd.getTotalNumberOfShipsSelected() } };
     }
 
     case 'setTarget': {

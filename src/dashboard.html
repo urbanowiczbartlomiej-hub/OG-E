@@ -2239,8 +2239,9 @@
   <p style="color:#888;font-size:13px;margin:0 0 12px;">Routes for the in-game Daily Run button: a fixed micro-fleet from your source bodies to an ordered list of targets.</p>
 
   <!-- Settings: ONE always-open command block on top, the same idiom as the
-       Colonizations config (cmd-grid). Chip values: mission ids 4 = Deployment /
-       3 = Transport (MISSION_DEPLOYMENT / MISSION_TRANSPORT in
+       Colonizations config (cmd-grid). Both columns carry the same four rows in the same
+       order (Mission / Ships / Resources / Next) so they line up. Chip values:
+       mission ids 4 = Deployment / 3 = Transport (MISSION_DEPLOYMENT / MISSION_TRANSPORT in
        src/domain/rules.js); ships + resources map to AGR's "send/load most"
        (#sendmost / #mostresources) vs "all" (#sendall / #allresources); Next =
        walk on to the next body after a Drop / Up. Saved instantly; wired by
@@ -2272,11 +2273,25 @@
           <button type="button" data-value="all" title="Load everything the fleet can carry">All</button>
         </div>
       </div>
+      <div class="cmd-cell">
+        <span class="cmd-cap">Next</span>
+        <div class="chip-group seg" id="routesCollectNext" data-value="on">
+          <button type="button" data-value="on" title="After a send, go to the next body still to collect (default)">On</button>
+          <button type="button" data-value="off" title="Stay on this body after a send">Off</button>
+        </div>
+      </div>
     </div>
     <div class="routes-cfg-col">
       <div class="cmd-cell routes-cfg-head"
         title="The in-game Drop / Up zone: everything from a moon down to its planet, or from a planet up to its moon.">
         <span>Drop / Up</span><span class="cmd-unit">moon ↔ its planet</span>
+      </div>
+      <div class="cmd-cell">
+        <span class="cmd-cap">Mission</span>
+        <div class="chip-group seg" id="routesPairMission" data-value="4">
+          <button type="button" data-value="4" title="Fleet stays on the other body (default)">Deployment</button>
+          <button type="button" data-value="3" title="Drop the resources and fly back">Transport</button>
+        </div>
       </div>
       <div class="cmd-cell">
         <span class="cmd-cap">Ships</span>
@@ -2299,6 +2314,12 @@
           <button type="button" data-value="off" title="Stay on this body after a send">Off</button>
         </div>
       </div>
+    </div>
+    <!-- "Most" is AGR's own button: all minus the reserve from AGR option F31
+         (fleet page; its Collect / Fleetsave routines read F81 / F91). With no
+         reserve set, Most = All — say where to set it, visibly. -->
+    <div class="cmd-cell cmd-wide">
+      <span class="cmd-note">Most = All minus your reserve, set in AntiGameReborn → Fleet → <b>Remaining ships and remaining / preferred resources</b>. No reserve there: Most sends everything.</span>
     </div>
   </div>
 

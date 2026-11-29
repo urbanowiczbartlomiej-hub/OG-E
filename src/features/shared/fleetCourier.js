@@ -137,7 +137,9 @@ const POLL_MS = 100;
  * @property {boolean} ok
  * @property {'offPage'|'allFleets'|'noShips'|'empty'|'selectFailed'|'noFleet2'
  *   |'timeout'|'noMoon'|'noShip'|'reserved'|'generic'|'mission'|'notReady'
- *   |'foreign'|'tokenStale'} [reason]
+ *   |'foreign'|'tokenStale'|'reserveOnly'} [reason]  `reserveOnly`: AGR's
+ *   "send most" selected nothing — every ship here is inside the player's AGR
+ *   reserve, so there is nothing to send from this body.
  * @property {number} [errorCode]
  * @property {Array<{ id: number, want: number, have: number }>} [shortfalls]
  */
@@ -354,6 +356,35 @@ const clickMostResources = () =>
 // isolated-world click on the AGR control (the same path fleetdispatchShortcut
 // uses for `.send_all a`). `#sendmost` is AGR's id; `.send_most a` the class
 // fallback, matching FD_SEND_ALL's documented fallback.
+/** How long AGR gets to apply "send most" before we call it "nothing". */
+const MOST_PROBE_MS = 600;
+/** Pause between two looks at the selection. */
+const MOST_PROBE_STEP_MS = 100;
+
+/** @param {number} ms @returns {Promise<void>} */
+const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+/**
+ * Did AGR's "send most" select anything? AGR keeps a reserve (its own option,
+ * "Remaining ships…"): on a body holding no more than that reserve the click
+ * selects NOTHING, "continue" stays disabled, and the walk used to sit on
+ * "Wait…" until it timed out. AGR applies the selection a moment after the
+ * click, so look a few times before concluding.
+ *
+ * @returns {Promise<boolean | null>} `null` when the page can't tell us
+ *   (older executor / no fleetDispatcher) — the caller then proceeds as before.
+ */
+const mostSelectedAnything = async () => {
+  for (let waited = 0; waited <= MOST_PROBE_MS; waited += MOST_PROBE_STEP_MS) {
+    const r = await rpc('selectedCount');
+    // No number in the reply = the page cannot say; never read that as 'nothing'.
+    if (!r || !r.ok || typeof r.data?.totalSelected !== 'number') return null;
+    if (r.data.totalSelected > 0) return true;
+    await pause(MOST_PROBE_STEP_MS);
+  }
+  return false;
+};
+
 const clickSendMost = () =>
   safeClick(document.querySelector(GAME.FD_SEND_MOST) ?? document.querySelector('.send_most a'));
 
@@ -475,6 +506,7 @@ export const select = async (order) => {
       // instead of our explicit fill. The resolveSelection gate above already
       // confirmed the planet isn't empty; AGR decides exactly what "most" is.
       clickSendMost();
+      if ((await mostSelectedAnything()) === false) return { ok: false, reason: 'reserveOnly' };
     } else {
       const r = await rpc('selectShips', { ships: sel.selection });
       if (!r || !r.ok) return { ok: false, reason: 'selectFailed' };

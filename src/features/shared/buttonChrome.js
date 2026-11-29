@@ -123,6 +123,11 @@ export const BUTTON_CHROME_CSS = [
   '.oge-host.split.y{display:block;}',
   '.oge-host.y .zone{position:absolute;inset:0;width:100%;height:100%;padding:0;}',
   '.oge-host.y .zone+.zone::before{display:none;}',
+  // The wedges re-cut when the focused zone changes (button.js setFocus):
+  // clip, label and seam glide together.
+  '.oge-host.y .zone{transition:clip-path .18s ease,filter .12s ease;}',
+  '.oge-host.y .oge-btn-label{transition:left .18s ease,top .18s ease,transform .18s ease;}',
+  '.oge-y-seam{transition:transform .18s ease;}',
   // 39% of the diameter from the centre: the seam stops short of the rim
   // chrome band (which starts ~44%) and fades out at both ends.
   '.oge-y-seam{position:absolute;left:50%;top:50%;width:1.5px;height:39%;',
@@ -323,6 +328,7 @@ export const BUTTON_CHROME_CSS = [
   // ── Reduced motion ────────────────────────────────────────────────────────
   '@media (prefers-reduced-motion:reduce){',
   '.oge-host,.oge-host .zone,.oge-ring-progress{transition:none;}',
+  '.oge-host.y .zone,.oge-host.y .oge-btn-label,.oge-y-seam{transition:none;}',
   '.oge-ripple{display:none;}}',
 ].join('');
 

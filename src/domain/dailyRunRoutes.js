@@ -74,6 +74,8 @@ import { MISSION_DEPLOYMENT } from './rules.js';
  * @property {number} collectMission
  * @property {'all' | 'most'} collectShips
  * @property {'all' | 'most'} collectResources
+ * @property {boolean} collectNext           Send All walks on after a send.
+ * @property {number} pairMission            Drop / Up mission id.
  * @property {'all' | 'most'} pairShips      Drop / Up ship selection.
  * @property {'all' | 'most'} pairResources  Drop / Up cargo load.
  * @property {boolean} pairNext              Drop / Up walks on after a send.
@@ -175,6 +177,9 @@ const normalizeRoute = (r) => {
  * `pairShips` / `pairResources` are the same choice for the Drop / Up action
  * (own moon ↔ own planet, same slot), also defaulting to `'most'`; `pairNext`
  * (default `true`) says whether a Drop / Up send walks on to the next body.
+ * `pairMission` / `collectNext` mirror them the other way round, so both
+ * actions offer the same four knobs (mission, ships, resources, next) — same
+ * defaults: Deployment, walk on.
  *
  * @param {unknown} stored
  * @returns {DailyRunConfig}
@@ -198,6 +203,8 @@ export const parseDailyRunRoutes = (stored) => {
     collectMission,
     collectShips,
     collectResources,
+    collectNext: obj.collectNext !== false,
+    pairMission: Number.isFinite(obj.pairMission) ? obj.pairMission : MISSION_DEPLOYMENT,
     pairShips: obj.pairShips === 'all' ? 'all' : 'most',
     pairResources: obj.pairResources === 'all' ? 'all' : 'most',
     pairNext: obj.pairNext !== false,

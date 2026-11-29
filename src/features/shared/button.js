@@ -107,9 +107,16 @@ export const LABEL_CLASS = 'oge-btn-label';
  * @property {ZoneConfig[]} zones          1 zone ⇒ single circle; 2+ ⇒ split.
  * @property {'y'} [layout]                 `'y'` ⇒ three zones cut like the
  *                                         letter Y (top / lower-left / lower-right,
- *                                         120° each, see {@link Y_SECTORS}) instead
+ *                                         see {@link Y_CUTS}) instead
  *                                         of stacked halves. Each zone names its
  *                                         `sector`.
+ * @property {string} [focus]              `layout: 'y'` only: key of the zone
+ *                                         that starts enlarged (see
+ *                                         {@link Button#setFocus}); omitted ⇒
+ *                                         three equal thirds.
+ * @property {() => void} [onCenterTap]     present ⇒ the central node takes taps
+ *                                         of its own (it is otherwise inert and
+ *                                         a tap there falls to the zone below).
  * @property {number} [edgeOffset]         bottom-right anchor inset (default 20).
  * @property {number} [dragThreshold]      px before a gesture is a drag (default 8).
  * @property {number} [holdMs]             long-press duration (default 300).
@@ -135,6 +142,9 @@ export const LABEL_CLASS = 'oge-btn-label';
  * @property {(disabled: boolean) => void} setDisabled  greys the fill +
  *   swallows taps (the readiness gate drives this; also callable directly).
  * @property {(pct: number) => void} setProgress  0 = empty, 1 = full circle on the progress arc.
+ * @property {(key: string | null) => void} setFocus  `layout: 'y'` only:
+ *   enlarge that zone's wedge (the others shrink, never below 90°); `null` ⇒
+ *   three equal thirds. No-op on other layouts / unknown keys.
  * @property {(size: number) => void} resize                live diameter + font.
  * @property {() => boolean} wasDrag
  * @property {() => void} resetDrag
@@ -151,17 +161,68 @@ const DEFAULTS = {
 const Y_FONT_FACTOR = 0.85;
 
 /**
- * Geometry of the `layout: 'y'` button. The cuts run from the centre: the stem
- * straight down, the arms 60° either side of straight up — three 120° wedges.
- * `clip` is the wedge as a clip-path (points may lie outside the box; the
- * round host clips the rest). An arm reaches the box edge at (50 ± 86.6,
- * 0) %, the stem at (50, 150) %. `bisector` is the wedge's axis in degrees,
- * clockwise from straight up — its label is placed from it by {@link yLabelAt}.
+ * Geometry of the `layout: 'y'` button: three wedges cut from the centre.
+ * Each row gives the three CUTS as angles, clockwise from straight up:
+ * `[top|right, right|left, left|top]`.
+ *
+ * `none` is the plain Y — the stem straight down, the arms 60° either side of
+ * straight up, 120° each. The other rows ENLARGE the zone the player used last
+ * (a run is a series of taps on one zone, and three thirds are a small target
+ * on a phone):
+ *
+ *   top    180 / 90 / 90   — the arms drop 30° each: the top is the upper half
+ *   right  120 / 150 / 90  — the stem swings 30° to the left
+ *   left   120 / 90 / 150  — mirrored
+ *
+ * Two rules hold for every row: the enlarged wedge CONTAINS its plain-Y self
+ * (a finger that hit it keeps hitting it — the two-tap send stays safe), and no
+ * wedge drops below 90°. A side zone leaves the top alone and takes the middle
+ * of the bottom, the part nearest the thumb.
  */
-const Y_SECTORS = {
-  top: { clip: 'polygon(50% 50%, -36.6% 0%, 136.6% 0%)', bisector: 0 },
-  right: { clip: 'polygon(50% 50%, 50% 150%, 150% 150%, 136.6% 0%)', bisector: 120 },
-  left: { clip: 'polygon(50% 50%, -36.6% 0%, -50% 150%, 50% 150%)', bisector: 240 },
+const Y_CUTS = {
+  none: [60, 180, 300],
+  top: [90, 180, 270],
+  right: [60, 210, 300],
+  left: [60, 150, 300],
+};
+
+/** @typedef {'top' | 'right' | 'left'} YSector */
+
+/**
+ * A sector's wedge under a focus: its two edges, clockwise from straight up
+ * (`to` may exceed 360 so that `from < to` always).
+ *
+ * @param {YSector} sector
+ * @param {YSector | null} focus
+ * @returns {{ from: number, to: number }}
+ */
+const yWedge = (sector, focus) => {
+  const [a, b, c] = Y_CUTS[focus ?? 'none'];
+  if (sector === 'right') return { from: a, to: b };
+  if (sector === 'left') return { from: b, to: c };
+  return { from: c, to: a + 360 };
+};
+
+/** Rim points per wedge — constant, so two clips always interpolate. */
+const Y_CLIP_STEPS = 4;
+
+/**
+ * A wedge as a clip-path polygon: the centre plus {@link Y_CLIP_STEPS}+1 points
+ * on a circle of radius 150 % (far outside the box — the round host clips the
+ * rest). Every wedge has the SAME number of vertices, which is what lets CSS
+ * animate one clip into another. clip-path also clips hit-testing, so a tap
+ * lands on exactly one zone.
+ *
+ * @param {{ from: number, to: number }} wedge
+ * @returns {string}
+ */
+const yClip = ({ from, to }) => {
+  const pts = ['50% 50%'];
+  for (let i = 0; i <= Y_CLIP_STEPS; i += 1) {
+    const rad = ((from + ((to - from) * i) / Y_CLIP_STEPS) * Math.PI) / 180;
+    pts.push(`${(50 + 150 * Math.sin(rad)).toFixed(1)}% ${(50 - 150 * Math.cos(rad)).toFixed(1)}%`);
+  }
+  return `polygon(${pts.join(', ')})`;
 };
 
 /**
@@ -194,12 +255,6 @@ const yLabelAt = (bisectorDeg) => {
     rot: ((((bisectorDeg + 90) % 180) + 180) % 180) - 90,
   };
 };
-
-/**
- * Seam rotations (CSS, clockwise from straight down): the stem, the up-left
- * arm (120°) and the up-right arm (240°).
- */
-const Y_SEAM_DEGREES = [0, 120, 240];
 
 /**
  * Paint up to N stacked lines into a zone's `.oge-btn-label` span. Only
@@ -339,6 +394,10 @@ export const createButton = (cfg) => {
    */
   const fillEls = new Map();
 
+  /** Y layout: the three seam lines, in {@link Y_CUTS} order. */
+  /** @type {HTMLElement[]} */
+  const seamEls = [];
+
   // ── structure ──────────────────────────────────────────────────────────
   /** @type {HTMLElement} */
   let outer;
@@ -410,9 +469,6 @@ export const createButton = (cfg) => {
         'border:none',
         'cursor:pointer',
         `font-size:${base}`,
-        // Y: every third is a full-size layer clipped to its wedge (clip-path
-        // also clips hit-testing, so a tap lands on exactly one zone).
-        ...(yLayout ? [`clip-path:${Y_SECTORS[z.sector ?? 'top'].clip}`] : []),
       ].join(';');
       half.style.setProperty('--rim', z.bg);
       wrap.appendChild(half);
@@ -423,11 +479,11 @@ export const createButton = (cfg) => {
     // Y: the three seams (stem down, arms up-left / up-right), drawn above
     // the wedges and fading into the central lens like the split seam.
     if (yLayout) {
-      for (const deg of Y_SEAM_DEGREES) {
+      for (let i = 0; i < 3; i += 1) {
         const seam = document.createElement('span');
         seam.className = 'oge-y-seam';
-        seam.style.transform = `translateX(-50%) rotate(${deg}deg)`;
         wrap.appendChild(seam);
+        seamEls.push(seam);
       }
     }
     outer = wrap;
@@ -442,15 +498,45 @@ export const createButton = (cfg) => {
     const span = document.createElement('span');
     span.className = LABEL_CLASS;
     if (yLayout) {
-      // Centre the label on its wedge's visual middle, narrowed to fit it.
-      const at = yLabelAt(Y_SECTORS[z.sector ?? 'top'].bisector);
-      span.style.cssText =
-        `position:absolute;left:${at.x.toFixed(2)}%;top:${at.y.toFixed(2)}%;width:${Y_LABEL_WIDTH}%;` +
-        `transform:translate(-50%,-50%) rotate(${at.rot}deg);transform-origin:50% 50%;`;
+      // Placed (and re-placed on a focus change) by applyYFocus below.
+      span.style.cssText = `position:absolute;width:${Y_LABEL_WIDTH}%;transform-origin:50% 50%;`;
     } else if (z.labelShiftY) span.style.transform = `translateY(${z.labelShiftY}px)`;
     el.appendChild(span);
     labelEls.set(z.key, span);
   }
+  /**
+   * Y layout: cut the three wedges for a focus — each zone's clip, its label
+   * (centred on the wedge's own bisector) and the three seams. Called once at
+   * mount and again by `setFocus`; CSS animates the difference.
+   *
+   * @param {YSector | null} focus
+   */
+  const applyYFocus = (focus) => {
+    for (const z of cfg.zones) {
+      const wedge = yWedge(z.sector ?? 'top', focus);
+      const zone = zoneEls.get(z.key);
+      if (zone) zone.style.clipPath = yClip(wedge);
+      const span = labelEls.get(z.key);
+      if (span) {
+        const at = yLabelAt((wedge.from + wedge.to) / 2);
+        span.style.left = `${at.x.toFixed(2)}%`;
+        span.style.top = `${at.y.toFixed(2)}%`;
+        span.style.transform = `translate(-50%,-50%) rotate(${at.rot}deg)`;
+        // A shrunk (90°) wedge is a touch too narrow for the widest label
+        // ('Send All'): its text runs slightly smaller there.
+        span.style.fontSize = wedge.to - wedge.from <= 90 ? '0.9em' : '';
+      }
+    }
+    // The seam element points straight DOWN at rotate(0), cuts are from UP.
+    Y_CUTS[focus ?? 'none'].forEach((deg, i) => {
+      const seam = seamEls[i];
+      if (seam) seam.style.transform = `translateX(-50%) rotate(${deg - 180}deg)`;
+    });
+  };
+  /** @param {string | null | undefined} key @returns {YSector | null} */
+  const sectorOf = (key) => cfg.zones.find((z) => z.key === key)?.sector ?? null;
+  if (yLayout) applyYFocus(sectorOf(cfg.focus));
+
   // The module colour drives the node oczko (and matches the module's FAB
   // satellite orb) independent of the live state `--rim`.
   if (cfg.module) outer.style.setProperty('--mod', cfg.module.color);
@@ -561,6 +647,21 @@ export const createButton = (cfg) => {
     nodeLens.style.opacity = disabled || allDim ? '0.5' : '1';
   };
 
+  // ── centre tap (optional) — same drag / disabled guards as a zone ──────────
+  if (cfg.onCenterTap && nodeLens) {
+    const onCenterTap = cfg.onCenterTap;
+    nodeLens.style.pointerEvents = 'auto';
+    nodeLens.addEventListener('click', (e) => {
+      if (disabled) return;
+      if (drag.wasDrag()) {
+        drag.resetDrag();
+        return;
+      }
+      e.stopPropagation();
+      onCenterTap();
+    });
+  }
+
   // ── per-zone wiring ──────────────────────────────────────────────────────
   for (const z of cfg.zones) {
     const el = /** @type {HTMLElement} */ (zoneEls.get(z.key));
@@ -662,6 +763,9 @@ export const createButton = (cfg) => {
     },
     setError: (on) => {
       outer.classList.toggle('is-error', on);
+    },
+    setFocus: (key) => {
+      if (yLayout) applyYFocus(sectorOf(key));
     },
     setProgress: (pct) => {
       const clamped = Math.max(0, Math.min(1, pct));
