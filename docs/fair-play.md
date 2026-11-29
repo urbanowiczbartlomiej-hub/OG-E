@@ -261,6 +261,12 @@ result.
   while a known collection window is open). They reorder which body the
   existing one-probe button proposes next; they add no send path, and the
   player sees the proposal only while looking at the button in the game.
+- **"Collection window" looks are ordinary galaxy looks.** While a predicted
+  window is open, the button proposes looking at that player's systems about
+  every 20 minutes instead of at the configured cadence. A look is the player
+  navigating to a galaxy view by a tap; OG-E opens nothing by itself and
+  repeats nothing on a timer (§1.2, §1.3) — the proposal only changes when the
+  player next loads a page and looks at the button.
 - **No notification of any kind** (§1.4). A predicted collection time is an
   event driven by *another player's* actions, so it must never become a
   reminder, a push, or an ntfy message. It is shown in the dashboard and on

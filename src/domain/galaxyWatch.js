@@ -158,6 +158,11 @@ export const galaxySightStatus = ({ lastSightSec: sec, nowMs, rescanAtMs = 0, st
  *   fire yet. Every UNCOVERED system is force-included at
  *   {@link RECHECK_BOOST} — the plan walks the account to completion FIRST,
  *   and only then the strike ladder speaks (the full-sweep gate).
+ * @property {Record<string, { untilMs: number, provisional?: boolean }>} [collectionWindows]
+ *   Per-player OPEN collection window (domain/collectionHints). While it is
+ *   open the player's systems go stale after {@link WINDOW_LOOK_STALE_MS}
+ *   instead of the configured cadence, and rank at {@link WINDOW_BOOST}: the
+ *   markers of those hours show which bodies sent and which received.
  *
  * Note: NO probe scan-mode / scan-bodies filter — a galaxy look is per-system
  * and covers planet + moon alike, so body-type prefs don't apply here.
@@ -170,6 +175,18 @@ export const galaxySightStatus = ({ lastSightSec: sec, nowMs, rescanAtMs = 0, st
  * landing to probe beats a maybe to re-look.
  */
 export const RECHECK_BOOST = 50;
+
+/**
+ * Priority of a look inside a collection window: above every ordinary look
+ * (those top out ~1.3), below a re-look that settles a live strike.
+ */
+export const WINDOW_BOOST = 20;
+/**
+ * Inside a collection window a system is worth another look after this long.
+ * A marker shows exact minutes from 15 to 60, so a look every 20 min reads
+ * every touch of the body without ever losing one to the 60-min cut-off.
+ */
+export const WINDOW_LOOK_STALE_MS = 20 * 60 * 1000;
 
 /**
  * One ranked galaxy-look entry — a whole SYSTEM (one navigation refreshes every
@@ -187,6 +204,8 @@ export const RECHECK_BOOST = 50;
  *   this system (see env.rechecks) — the FAB words the look accordingly.
  * @property {boolean} [sweep]  This system is part of an account sweep that
  *   must complete before a strike verdict may fire (see env.sweeps).
+ * @property {boolean} [collection]  A watched player's collection window is
+ *   open in this system (see env.collectionWindows).
  * @property {boolean} [home]  A HOME-watch look: one of our own systems
  *   (domain/homeWatch) — the FAB words it as defence, not as a hunt. Such an
  *   entry may legitimately carry an EMPTY `bodies` list.
@@ -239,7 +258,7 @@ export const buildGalaxyPlan = (env) => {
    * worst/why/priority is derived once at the end).
    * @typedef {{ galaxy: number, system: number, label: string,
    *   bodies: GalaxyPlanEntry['bodies'], score: number, recheck?: boolean,
-   *   sweep?: boolean }} SysAcc
+   *   sweep?: boolean, collection?: boolean }} SysAcc
    */
   /** @type {Map<string, SysAcc>} */
   const bySystem = new Map();
@@ -250,6 +269,10 @@ export const buildGalaxyPlan = (env) => {
     const ringsForPid = env.rings ? env.rings[pid] : undefined;
     const d100 = env.dangerByPlayer ? env.dangerByPlayer[pid] : undefined;
     const wDanger = dangerWeight(d100);
+    // An open collection window shortens this player's look cadence.
+    const win = env.collectionWindows ? env.collectionWindows[pid] : undefined;
+    const inWindow = !!win && env.nowMs <= win.untilMs;
+    const staleMs = inWindow ? Math.min(env.staleMs, WINDOW_LOOK_STALE_MS) : env.staleMs;
 
     /**
      * @param {1|3} bodyType
@@ -278,12 +301,14 @@ export const buildGalaxyPlan = (env) => {
         lastSightSec: sec,
         nowMs: env.nowMs,
         rescanAtMs: rescanAtFor(env.rescan, pid, overrideKey),
-        staleMs: env.staleMs,
+        staleMs,
       });
       if (!needsScan(status)) return;
 
       const ageMs = sec ? env.nowMs - sec * 1000 : 0;
-      const bodyScore = wDanger * stalenessWeight(status, ageMs, env.staleMs);
+      const bodyScore = inWindow
+        ? WINDOW_BOOST + wDanger
+        : wDanger * stalenessWeight(status, ageMs, staleMs);
 
       const sysKey = `${p.galaxy}:${p.system}`;
       let acc = bySystem.get(sysKey);
@@ -295,6 +320,7 @@ export const buildGalaxyPlan = (env) => {
         playerId: pid, position: p.position, bodyType, status: /** @type {'none'|'stale'|'rescan'} */ (status),
       });
       if (bodyScore > acc.score) acc.score = bodyScore;
+      if (inWindow) acc.collection = true;
     };
 
     for (const p of playerPlanets(env.universePlanets, pid)) {
@@ -376,9 +402,12 @@ export const buildGalaxyPlan = (env) => {
         ? 'moon order? · marks readable now'
         : e.sweep
           ? 'strike? · sweep the account'
-          : `${n} ${n === 1 ? 'body' : 'bodies'} · ${label}`,
+          : e.collection
+            ? 'collection window'
+            : `${n} ${n === 1 ? 'body' : 'bodies'} · ${label}`,
       ...(e.recheck ? { recheck: true } : {}),
       ...(e.sweep ? { sweep: true } : {}),
+      ...(e.collection ? { collection: true } : {}),
     };
   });
 

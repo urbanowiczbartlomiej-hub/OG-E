@@ -76,6 +76,7 @@ export const BG_SPY_STRIKE = '#d1571f';
  *       galaxyMode?: Record<string, import('../../domain/scanMode.js').ScanMode>,
  *       rechecks?: Record<string, import('../../domain/fleetLanding.js').LandingRecheck>,
  *       sweeps?: Record<string, import('../../domain/fleetLanding.js').LandingSweep>,
+ *       collectionWindows?: Record<string, { untilMs: number, provisional?: boolean }>,
  *       sentAt?: Record<string, number>,
  *       sysLookSec?: Record<string, number>,
  *       homeUnread?: number,
@@ -104,6 +105,8 @@ export const BG_SPY_STRIKE = '#d1571f';
  *   (fleetLanding) — the Look face words the nudge instead of the "N left" count.
  * @property {boolean} [sweep]  This look completes an account sweep gating a
  *   strike verdict (fleetLanding full-sweep rule).
+ * @property {boolean} [collection]  A watched player's collection window is
+ *   open in this system (domain/collectionHints).
  * @property {boolean} [home]  A home-watch look — one of OUR systems
  *   (domain/homeWatch), so `bodies` may legitimately be 0.
  * @property {boolean} [patrol]  A patrol look — a territory system around one of
@@ -255,6 +258,7 @@ export function deriveSpy(env) {
     galaxyMode: env.galaxyMode,
     rechecks: env.rechecks,
     sweeps: env.sweeps,
+    collectionWindows: env.collectionWindows,
   }).entries;
   // Patrol looks (domain/patrol, precomputed by the orchestrator) join the
   // watch-driven ones; a system proposed by BOTH keeps the higher-priority
@@ -341,6 +345,7 @@ export function deriveSpy(env) {
         ...(lookTop.why ? { why: lookTop.why } : {}),
         ...(lookTop.recheck ? { recheck: true } : {}),
         ...(lookTop.sweep ? { sweep: true } : {}),
+        ...(lookTop.collection ? { collection: true } : {}),
         ...(lookTop.home ? { home: true } : {}),
         ...(lookTop.patrol ? { patrol: true, patrolLeft: patrolLooksLeft } : {}),
       }
@@ -476,6 +481,8 @@ export function renderSpy(ctx, preflight) {
         ? 'moon order? · look now'
         : l.sweep
           ? 'strike? · sweep account'
+          : l.collection
+            ? 'collection window'
           : l.home
             ? 'neighbours'
             // The count needs no legend: it drops by one per tap, so what it

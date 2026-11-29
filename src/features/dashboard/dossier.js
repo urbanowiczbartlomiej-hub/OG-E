@@ -16,6 +16,7 @@
 
 import { scanStatus, rescanAtFor } from '../../domain/spyScan.js';
 import { motherPlanetOf } from '../../domain/lootRhythm.js';
+import { collectionWindowOf } from '../../domain/collectionModel.js';
 import { DANGER_LABELS } from '../../domain/dangerScore.js';
 import { dangerColor } from '../../lib/dangerColor.js';
 import { effectiveScan, ringKeyFor } from '../../domain/scanMode.js';
@@ -1722,9 +1723,16 @@ function collectionBlock(model, hub, nowMs) {
           : 'irregular';
     row.appendChild(span('rhythm', '#7ca6de', true));
     row.appendChild(document.createTextNode(` ${word} · ${r.sweeps} sweeps`));
-    if (r.kind !== 'irregular') {
-      row.appendChild(document.createTextNode(` · next ~${fmtT(r.nextT)} ±${fmtErr(Math.max(r.spreadS, 900))}`));
-    }
+    wrap.appendChild(row);
+  }
+  // The next window — also from a lone, well-timed sweep, where the period is
+  // an assumption and the line says so.
+  const win = collectionWindowOf(model, Math.floor(nowMs / 1000));
+  if (win) {
+    const row = document.createElement('div');
+    row.appendChild(span(win.open ? 'window open' : 'next', win.open ? '#7fb389' : '#7ca6de', true));
+    row.appendChild(document.createTextNode(` ~${fmtT(win.t)} ±${fmtErr(Math.max(win.errS, 900))}`));
+    if (win.provisional) row.appendChild(span(' · period assumed', '#c9a35a'));
     wrap.appendChild(row);
   }
 

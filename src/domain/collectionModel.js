@@ -439,3 +439,61 @@ export const rhythmOf = (sweeps, nowS) => {
   if (kind !== 'irregular') while (nextT < nowS - spreadS) nextT += periodS;
   return { kind, periodS, spreadS, nextT, sweeps: ts.length };
 };
+
+/** The window opens this long before the due time at least … */
+const WINDOW_LEAD_S = 30 * 60;
+/** … and stays open this long after it (transports land, the fleet-save leaves). */
+const WINDOW_TAIL_S = 3 * 3600;
+/** A lone sweep predicts a window only when it is timed this well. */
+const PROVISIONAL_MAX_ERR_S = 90 * 60;
+/** How many periods ahead a prediction is still worth making. */
+const PROVISIONAL_MAX_PERIODS = 3;
+const RHYTHM_MAX_PERIODS = 7;
+
+/**
+ * @typedef {object} CollectionWindow
+ * @property {number} t        When the next collection is due, epoch seconds.
+ * @property {number} fromS    The window opens (epoch seconds).
+ * @property {number} toS      The window closes.
+ * @property {number} errS     ± of the due time.
+ * @property {boolean} open    `fromS ≤ now ≤ toS`.
+ * @property {boolean} provisional  Predicted from too few sweeps for a rhythm:
+ *   the period is ASSUMED (daily, or the gap of two sweeps half a day apart).
+ */
+
+/**
+ * The next collection window: the last sweep plus whole periods.
+ *
+ * With a rhythm (three sweeps or more) the period is the measured one. With
+ * fewer, a well-timed last sweep still predicts one: most players collect once
+ * a day at about the same hour, so "the same time tomorrow" is the best guess
+ * there is — marked `provisional`, and it is exactly the window worth looking
+ * at to FIND the rhythm. A loosely timed lone sweep predicts nothing.
+ *
+ * @param {CollectionModel} model
+ * @param {number} nowS
+ * @returns {CollectionWindow | null}
+ */
+export const collectionWindowOf = (model, nowS) => {
+  const last = model.sweeps[0];
+  if (!last) return null;
+  const r = model.rhythm;
+  const known = !!r && r.kind !== 'irregular';
+  if (r && !known) return null; // an irregular player has no "next"
+  const DAY = 24 * 3600;
+  let periodS = DAY;
+  if (known) periodS = /** @type {Rhythm} */ (r).periodS;
+  else {
+    if (last.err > PROVISIONAL_MAX_ERR_S) return null;
+    const prev = model.sweeps[1];
+    if (prev && Math.abs((last.t - prev.t) / DAY - 0.5) <= 0.1) periodS = last.t - prev.t;
+  }
+  const errS = known ? Math.max(/** @type {Rhythm} */ (r).spreadS, last.err) : last.err;
+  // The first due time whose window has not closed yet.
+  const n = Math.max(1, Math.ceil((nowS - WINDOW_TAIL_S - last.t) / periodS));
+  if (n > (known ? RHYTHM_MAX_PERIODS : PROVISIONAL_MAX_PERIODS)) return null;
+  const t = last.t + n * periodS;
+  const fromS = t - Math.max(WINDOW_LEAD_S, errS);
+  const toS = t + WINDOW_TAIL_S;
+  return { t, fromS, toS, errS, open: nowS >= fromS && nowS <= toS, provisional: !known };
+};
