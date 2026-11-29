@@ -4,6 +4,42 @@ All notable changes to this project will be documented here. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 version numbers follow [Semantic Versioning](https://semver.org).
 
+## [1.77.0] — 2026-11-29
+
+### Added
+
+- **Spyglass (experimental): when a player collects.** From a planet's stock
+  and its mine levels the dossier estimates when the planet was last emptied.
+  Planets emptied together are shown as one sweep, and several sweeps as a
+  rhythm with the next expected window. The estimate says plainly when the
+  player's real production rate is not measured yet.
+- **Spyglass: the hub.** The dossier ranks the body where a player's fleet
+  most likely stands between fleet-saves, and names the evidence: fleet seen
+  there, resources on a moon or above storage, fleet departures and returns.
+- **Spy button: three new proposals.** "measure rate" (scan one planet a
+  second time, 20+ minutes later), "hub window" (the hub while a collection is
+  due), and "collection window" (look at the player's systems about every 20
+  minutes while the window is open). Each is still one tap.
+- **Daily Run: Mission for Drop / Up, Next for Send All.** Both columns of the
+  settings now have the same four rows. A route's Mission is a four-way toggle.
+- **Daily Run: the button grows where you tap.** The zone you used last gets
+  larger and stays that way on this device. Tap the centre to reset.
+- **Daily Run: Send All follows your fleet-save.** A newly sent fleet-save
+  sets the Send All target to the body where it lands. Holding Send All still
+  sets the target by hand.
+
+### Fixed
+
+- **Daily Run no longer stalls on "Wait…" with "Most".** When a planet holds
+  only what AntiGameReborn keeps in reserve, nothing is selected. The button
+  now shows "Reserve" or moves on to the next body.
+
+### Changed
+
+- The Daily Run settings say where "Most" gets its reserve from: AntiGameReborn
+  → Fleet → "Remaining ships and remaining / preferred resources".
+- Spyglass carries an "experimental" tag.
+
 ## [1.76.2] — 2026-11-29
 
 ### Changed
