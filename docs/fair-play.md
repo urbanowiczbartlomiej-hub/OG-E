@@ -239,6 +239,44 @@ reads only the extension's own storage (the cached public-API `universe.xml`
 and `serverData.xml`, the decision log, stored scans). It sends no request,
 runs no timer, and starts no game action. It is a count, not an alarm.
 
+## Spyglass collection model, hub ranking, probe hints — classification (GREEN, one point for a ToolDev)
+
+**What it is.** A calculator over espionage reports the player opened and
+galaxy views the player browsed (`domain/collectionModel.js`,
+`domain/hubModel.js`, `domain/collectionHints.js`). From a planet's stock and
+its mine levels it estimates when the planet was last emptied; planets that
+agree form a "sweep"; several sweeps give a rhythm; and it ranks which body
+the fleet most likely stands on between fleet-saves. The dossier shows the
+result.
+
+**Why it is allowed.**
+
+- **No new observation, no new request.** It reads only what is already in
+  the extension's storage. It sends nothing, runs no timer, and never looks at
+  the game on its own (§1.2, §1.3, §4).
+- **Display is separate from the probe action** (§1.5.1). The dashboard shows
+  the result and carries no send control.
+- **The Spy button's two new proposals are still one tap, one probe** (§1.1):
+  "measure rate" (scan one planet a second time) and "hub window" (the hub
+  while a known collection window is open). They reorder which body the
+  existing one-probe button proposes next; they add no send path, and the
+  player sees the proposal only while looking at the button in the game.
+- **No notification of any kind** (§1.4). A predicted collection time is an
+  event driven by *another player's* actions, so it must never become a
+  reminder, a push, or an ntfy message. It is shown in the dashboard and on
+  the button, where only a present player can see it. Do not build an alert
+  on it.
+- **No covert egress** (§1.9). The model's inputs travel only where the
+  reports already do: the player's own opt-in gist and the opt-in alliance
+  share, both documented in `PRIVACY.md`.
+
+**The point a ToolDev should weigh.** `AGENTS.md` §5 lists "activity
+trackers" and "spy-report aggregators" as tools that need toleration. Spyglass
+already is both; this change makes its inferences about another player
+sharper (when they collect, where their fleet rests) without collecting
+anything new. That is a difference of degree, not of kind, but it is the
+developer's reading (2026-11-29) and has not been confirmed by ToolDev.
+
 ## The alarm clock and §1.4 — classification (GREEN by the rule's intent; read this first)
 
 **One-line summary for a reviewer.** OG-E's alarm clock is a *phone alarm set
