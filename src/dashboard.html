@@ -148,6 +148,10 @@
      sub-tab) — one heading size down. No top separator: the sub-tab bar
      already delimits it from the Big Colony Hunting pane. */
   .sub-section h2 { color: #4a9eff; font-size: 17px; margin-bottom: 10px; }
+  /* "experimental" word beside a title: a quiet outlined tag — the word itself
+     is the message (a tooltip only elaborates), so it reads on touch too. */
+  .exp-tag { font-size: 10px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase;
+    color: #c9a35a; border: 1px solid #5d4a22; border-radius: 4px; padding: 1px 6px; line-height: 1.5; }
   /* Spyglass title identity mark — our own eye glyph (sendSpy's watermark),
      tinted to the spy gold. Fed the EYE_GLYPH SVG from JS so the art has one
      source (mirrors the in-game Who's-spying panel's header eye). */
@@ -1880,7 +1884,7 @@
        + the manual API refresh. The Alliance button is the ONLY thing that
        ever syncs the alliance share (click-driven consent — IDEAS.md entry 2);
        its config lives on the Sync tab. -->
-  <h1 style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">Spyglass<span id="spyTitleEye" class="spy-title-eye" aria-hidden="true" title="Hidden-fleet estimates depend on how much you've spied; treat them as a guide, not gospel."></span>
+  <h1 style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">Spyglass<span class="exp-tag" title="Spyglass is experimental: its estimates are inferences from the reports and galaxy views you gathered, and its behaviour may still change.">experimental</span><span id="spyTitleEye" class="spy-title-eye" aria-hidden="true" title="Hidden-fleet estimates depend on how much you've spied; treat them as a guide, not gospel."></span>
     <!-- Alliance-share summary rides the TITLE LINE (one line, no panel of
          its own — a whole gv-card for one sentence was dead vertical space).
          Renders from the chrome.storage cache between clicks; the full union
