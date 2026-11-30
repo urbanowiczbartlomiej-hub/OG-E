@@ -623,7 +623,13 @@ is by definition a colony.
    *Lifeform bonuses* page the Discoverer class section lists "planet size"
    as base 10 % and "with bonus" 10 % × (1 + E), next to the class total E;
 3. the server's flat **bonus fields** (+30 on s163-pl), added as a constant
-   after the multiplier;
+   after the multiplier. It is a server setting (`bonusFields` in
+   `serverData.xml`), not part of the roll, and it applies to EVERY planet
+   retroactively: the "Orion" update (2026-11-30, ~10:00 CET) raised it from
+   30 to **70** on every server, and every existing planet showed +40 fields at
+   once (confirmed in game on all of one account's planets; s280-pl and s284-pl
+   both report 70). A field count recorded before that date is therefore 40
+   lower than the same planet today — compare like with like;
 4. **items** that add fields;
 5. the **Terraformer**, which adds fields as it levels and itself occupies one
    field per level. Two measurements, level 3 = **+19** and level 14 = **+91**,
