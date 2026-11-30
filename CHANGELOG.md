@@ -4,6 +4,18 @@ All notable changes to this project will be documented here. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 version numbers follow [Semantic Versioning](https://semver.org).
 
+## [1.77.2] — 2026-11-30
+
+### Fixed
+
+- **Colony fields after the Orion update.** The game raised every planet's
+  bonus fields from 30 to 70. Colonies recorded before the update now show
+  +40 fields in the colony histograms, matching the game. Your stored history
+  is not rewritten.
+- **The abandon threshold follows.** The minimum fields for offering a fresh
+  colony for abandon is raised by 40 once (the default is now 360), so the
+  same planets are offered as before.
+
 ## [1.77.1] — 2026-11-29
 
 ### Fixed
