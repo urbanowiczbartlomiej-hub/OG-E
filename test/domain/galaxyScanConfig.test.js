@@ -37,7 +37,7 @@ describe('defaultGalaxyScanConfig', () => {
   it('carries the colonization knobs (moved here from settingsStore)', () => {
     const d = defaultGalaxyScanConfig();
     expect(d.colonyMinGap).toBe(15);
-    expect(d.colonyMinFields).toBe(320);
+    expect(d.colonyMinFields).toBe(360);
     expect(d.colonyPassword).toBe('');
   });
 
@@ -182,5 +182,25 @@ describe('normalizeGalaxyScanConfig — planet size bonus', () => {
     expect(normalizeGalaxyScanConfig({ colonySizeBonus: '19,7' }).colonySizeBonus).toBe(19.7);
     expect(normalizeGalaxyScanConfig({ colonySizeBonus: -5 }).colonySizeBonus).toBe(0);
     expect(normalizeGalaxyScanConfig({ colonySizeBonus: 'abc' }).colonySizeBonus).toBe(0);
+  });
+});
+
+describe('normalizeGalaxyScanConfig — the Orion +40 fields lift', () => {
+  it('a floor saved before the update (no marker) is lifted by 40, once', () => {
+    const lifted = normalizeGalaxyScanConfig({ colonyMinFields: 320 });
+    expect(lifted.colonyMinFields).toBe(360);
+    expect(lifted.colonyFieldsBase).toBe(70);
+    // Idempotent: the normalised config carries the marker, so a second pass
+    // (another device, the next load) leaves it alone.
+    expect(normalizeGalaxyScanConfig(lifted).colonyMinFields).toBe(360);
+  });
+
+  it('a floor saved with the marker is taken as is', () => {
+    expect(normalizeGalaxyScanConfig({ colonyMinFields: 400, colonyFieldsBase: 70 }).colonyMinFields).toBe(400);
+  });
+
+  it('no stored floor gets the new default, not default + 40', () => {
+    expect(normalizeGalaxyScanConfig({}).colonyMinFields).toBe(360);
+    expect(normalizeGalaxyScanConfig({ positions: '7' }).colonyMinFields).toBe(360);
   });
 });

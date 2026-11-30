@@ -126,7 +126,7 @@ afterEach(() => {
 describe('checkAbandonState', () => {
   it('returns the parsed triple for a fresh small colony', () => {
     setupOverviewScene({ usedFields: 0, maxFields: 100 });
-    expect(checkAbandonState()).toEqual({ used: 0, max: 100, minFields: 320 });
+    expect(checkAbandonState()).toEqual({ used: 0, max: 100, minFields: 360 });
   });
 
   it('returns null when not on the overview', () => {
@@ -135,7 +135,7 @@ describe('checkAbandonState', () => {
   });
 
   it('returns null when max fields is at or above minFields', () => {
-    setupOverviewScene({ usedFields: 0, maxFields: 350 });
+    setupOverviewScene({ usedFields: 0, maxFields: 390 });
     expect(checkAbandonState()).toBeNull();
   });
 

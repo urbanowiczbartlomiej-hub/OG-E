@@ -80,7 +80,7 @@ describe('Colonization config editor', () => {
     expect($('#scanCfgPrefer').classList.contains('on')).toBe(true);
     expect($('#scanCfgPreferFarthest').classList.contains('on')).toBe(true);
     expect($('#scanCfgColonyMinGap').value).toBe('15');
-    expect($('#scanCfgColonyMinFields').value).toBe('320');
+    expect($('#scanCfgColonyMinFields').value).toBe('360');
     expect($('#scanCfgColonyPassword').value).toBe('');
   });
 

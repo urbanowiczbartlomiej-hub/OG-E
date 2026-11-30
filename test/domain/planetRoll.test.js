@@ -12,6 +12,9 @@ import {
   rollCdf,
   rollTail,
   entryMultiplier,
+  fieldsToday,
+  ORION_FIELDS_AT_MS,
+  PRE_ORION_BONUS_FIELDS,
   naturalFields,
   expectedCurve,
   sampleSpread,
@@ -178,5 +181,27 @@ describe('barChance — lower tail', () => {
     const c = barChance({ start: 160, end: 160, min: 156, max: 252, k: null });
     expect(c.atMost).toBeCloseTo(rollCdf(161, 156, 252), 12);
     expect(c.atMost).toBeLessThan(c.atLeast);
+  });
+});
+
+describe('fieldsToday — the Orion +40 at read time', () => {
+  const before = Date.UTC(2026, 10, 29, 12);
+  const after = Date.UTC(2026, 10, 30, 12);
+
+  it('a colony recorded before the update shows the fields the game shows today', () => {
+    expect(fieldsToday({ fields: 330, timestamp: before }, 70)).toBe(370);
+  });
+
+  it('a colony recorded after it already carries the new bonus', () => {
+    expect(fieldsToday({ fields: 370, timestamp: after }, 70)).toBe(370);
+  });
+
+  it('while the server data still says 30, nothing moves', () => {
+    expect(fieldsToday({ fields: 330, timestamp: before }, 30)).toBe(330);
+  });
+
+  it('the moment is the update, 2026-11-30 10:00 CET', () => {
+    expect(ORION_FIELDS_AT_MS).toBe(Date.UTC(2026, 10, 30, 9));
+    expect(PRE_ORION_BONUS_FIELDS).toBe(30);
   });
 });
