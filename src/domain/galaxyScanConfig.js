@@ -18,6 +18,7 @@
 // Everything here is PURE: no DOM, no storage, no clock — unit-testable in Node
 // and shared verbatim across the game/dashboard origins.
 
+import { PRE_ORION_BONUS_FIELDS } from './planetRoll.js';
 import { parseDurationList, formatDuration } from './duration.js';
 
 /** The after-landing reminder added when the player's times carry none. */
@@ -68,7 +69,11 @@ export const deriveFsGuardian = (offsets) => {
  * @property {number} colonyMinGap  Min seconds between colonize arrivals (the
  *   min-gap scheduling guard read by `features/sendColony`).
  * @property {number} colonyMinFields  Abandon-eligibility floor: a fresh
- *   colony under this many fields is offered for abandon.
+ *   colony under this many fields is offered for abandon. In fields as the game
+ *   shows them, i.e. INCLUDING the server's flat bonus fields.
+ * @property {number} colonyFieldsBase  The flat bonus fields `colonyMinFields`
+ *   was set against. A config without it predates the Orion update (bonus 30);
+ *   {@link normalizeGalaxyScanConfig} lifts its floor once to today's bonus.
  * @property {string} colonyPassword  Account password the abandon flow
  *   autofills into the game's give-up confirmation form.
  * @property {number} colonyPasswordTs  Epoch-ms of the last password EDIT
@@ -113,12 +118,18 @@ export const deriveFsGuardian = (offsets) => {
  *
  * @returns {GalaxyScanConfig}
  */
+/** Flat bonus fields every server has had since the Orion update (2026-11-30). */
+const CURRENT_BONUS_FIELDS = 70;
+/** How much that update raised every planet's field count. */
+const ORION_LIFT = CURRENT_BONUS_FIELDS - PRE_ORION_BONUS_FIELDS;
+
 export const defaultGalaxyScanConfig = () => ({
   positions: '8',
   preferOtherGalaxies: true,
   preferFarthestSystems: true,
   colonyMinGap: 15,
-  colonyMinFields: 320,
+  colonyMinFields: 360,
+  colonyFieldsBase: CURRENT_BONUS_FIELDS,
   colonyPassword: '',
   colonyPasswordTs: 0,
   colonySizeBonus: 0,
@@ -185,7 +196,14 @@ export const normalizeGalaxyScanConfig = (raw) => {
         ? r.preferFarthestSystems
         : d.preferFarthestSystems,
     colonyMinGap: coerceInt(r.colonyMinGap, d.colonyMinGap),
-    colonyMinFields: coerceInt(r.colonyMinFields, d.colonyMinFields),
+    // A floor set before the Orion update counted 30 bonus fields; every
+    // planet now shows 40 more, so the same planet would slip under a stale
+    // floor 40 fields too low. Lift it once — the marker makes it idempotent,
+    // and every device computes the same value from the same stored config.
+    colonyMinFields: typeof r.colonyFieldsBase === 'number' || r.colonyMinFields === undefined
+      ? coerceInt(r.colonyMinFields, d.colonyMinFields)
+      : coerceInt(r.colonyMinFields, d.colonyMinFields - ORION_LIFT) + ORION_LIFT,
+    colonyFieldsBase: CURRENT_BONUS_FIELDS,
     colonyPassword:
       typeof r.colonyPassword === 'string' ? r.colonyPassword : d.colonyPassword,
     colonyPasswordTs: coerceInt(r.colonyPasswordTs, d.colonyPasswordTs),

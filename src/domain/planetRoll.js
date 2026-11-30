@@ -256,3 +256,35 @@ export const barChance = ({ start, end, min, max, k, serverBonus = 0 }) => {
  */
 export const triesFor = (p, q) =>
   p > 0 ? (p >= 1 ? 1 : Math.ceil(Math.log(1 - q) / Math.log(1 - p))) : Infinity;
+
+/**
+ * When the game raised the flat bonus fields of every planet (the "Orion"
+ * update, 2026-11-30 ~10:00 CET): epoch ms. Every existing planet got the new
+ * fields at once — the bonus is a property of the server, not of the roll —
+ * so a colony recorded before this moment was SHOWN with the old bonus.
+ */
+export const ORION_FIELDS_AT_MS = Date.UTC(2026, 10, 30, 9, 0, 0);
+
+/** The flat bonus fields before that update ("30 on most servers"). */
+export const PRE_ORION_BONUS_FIELDS = 30;
+
+/**
+ * A recorded colony's field count as the game shows it TODAY: the recorded
+ * count lifted by however much the server's flat bonus grew since then. The
+ * stored record is never rewritten (it is what was observed, and it syncs
+ * across devices), so the lift happens here, at read time — every device
+ * applies the same rule to the same records and they can never disagree.
+ *
+ * A record made after the update already carries today's bonus. Applied to
+ * the shown count only; the natural roll back-solve keeps working because the
+ * histogram then subtracts today's bonus from a count that includes it.
+ *
+ * @param {{ fields: number, timestamp?: number }} entry
+ * @param {number} serverBonus  Today's flat bonus (serverData `bonusFields`).
+ * @returns {number}
+ */
+export const fieldsToday = (entry, serverBonus) => {
+  const recordedBefore = typeof entry.timestamp === 'number' && entry.timestamp < ORION_FIELDS_AT_MS;
+  const lift = recordedBefore ? Math.max(0, serverBonus - PRE_ORION_BONUS_FIELDS) : 0;
+  return entry.fields + lift;
+};

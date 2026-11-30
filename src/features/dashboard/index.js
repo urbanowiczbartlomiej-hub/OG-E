@@ -51,7 +51,7 @@ import { EYE_GLYPH } from '../shared/buttonGlyphs.js';
 import { parseTargetPositions } from '../../domain/histogram.js';
 import { populatePositionFilter, renderColonyChart } from './colony.js';
 import { renderColonyModelChart, hasStampedBonus } from './colonyModel.js';
-import { fieldMultiplier } from '../../domain/planetRoll.js';
+import { fieldMultiplier, fieldsToday, PRE_ORION_BONUS_FIELDS } from '../../domain/planetRoll.js';
 import { normalizeGalaxyScanConfig, defaultGalaxyScanConfig } from '../../domain/galaxyScanConfig.js';
 import { renderFreeRegions, renderServerMap, selectCandidate, resetFreeSelection, highlightPin, _resetFreeStreakForTest } from './freeStreak.js';
 import { chipValue, setChipValue, wireChips, setChipsEnabled, toggleChipOn, setToggleChip, wireToggleChip, watchChip, allianceTagChip, countPill } from './chips.js';
@@ -2092,7 +2092,7 @@ const renderColonyView = (entries, filterValue) => {
       ['natural', 'today'].includes(chipValue(colonyModeChips)) ? chipValue(colonyModeChips) : 'shown'),
     showModel: toggleChipOn(colonyModelToggle),
     // The server's flat bonus fields, from its public serverData (30 on most).
-    serverBonus: typeof apiBounds.bonusFields === 'number' ? apiBounds.bonusFields : 30,
+    serverBonus: typeof apiBounds.bonusFields === 'number' ? apiBounds.bonusFields : PRE_ORION_BONUS_FIELDS,
     // Today's field multiplier — the next colony gets it (bar card odds).
     todayK: colonyCfg.colonyBonusReadAt > 0 ? fieldMultiplier(colonyCfg.colonySizeBonus) : null,
     todayBonus: colonyCfg.colonyBonusReadAt > 0 ? colonyCfg.colonySizeBonus : null,
@@ -2120,9 +2120,14 @@ const renderAll = () => {
     }
   }
   const filterValue = getFilter();
+  // Field counts as the game shows them TODAY: colonies recorded before the
+  // server's flat bonus grew are lifted by the difference (domain/planetRoll
+  // fieldsToday). Read-time only — the stored, synced records stay as observed.
+  const bonusNow = typeof apiBounds.bonusFields === 'number' ? apiBounds.bonusFields : PRE_ORION_BONUS_FIELDS;
+  const today = history.map((e) => ({ ...e, fields: fieldsToday(e, bonusNow) }));
   const entries = filterValue === 'all'
-    ? history
-    : history.filter((e) => e.position === parseInt(filterValue, 10));
+    ? today
+    : today.filter((e) => e.position === parseInt(filterValue, 10));
 
   renderColonyView(entries, filterValue);
 
