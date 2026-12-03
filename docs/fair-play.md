@@ -340,7 +340,7 @@ one fleet at a time:
 |---|---|---|
 | **Ad-hoc** | Taps the bell on one fleet in the event list | That fleet's times |
 | **Fleet-save** | Sends one fleet that meets the size and flight-time rule they configured | That fleet's landing times |
-| **Expedition** | Sends their expeditions | The time those fleets return |
+| **Expedition** | Taps "Set ntfy" on the expedition button after sending (or the wave bell in the event list, or Set on the dashboard wave card) | The time that wave returns |
 | **Landed fleet** | The same fleet-save send (or a manual mark on one of their own planets) | One time after that fleet's landing |
 
 No reminder exists for anything the player did not dispatch themselves. A
@@ -373,7 +373,9 @@ rule; each send is still their own individual act.
   `src/features/alarmClock/fleetSaveScan.js`; own bodies are read from the
   planet list). The `friendly` mark alone also covers an ally's fleet flying to
   the player, so it is not enough on its own. Waves are the player's own
-  expedition returns (`src/domain/waves.js`).
+  expedition returns (`src/domain/waves.js`), and a wave is queued only
+  once the player armed it by hand (`armedAt`; there is no auto-detect
+  setting any more — see "Expedition waves: explicit tap" below).
 - **Pushing an alarm back is the player's act too.** A landed-fleet alarm
   that is due (its last quarter, or already rang) is moved to "now + interval"
   only by the player: a tap on the button, or loading a game page with the tab
@@ -396,7 +398,7 @@ rule; each send is still their own individual act.
 Two details differ from §1.4's textbook example, and a reviewer should weigh
 them knowingly rather than discover them:
 
-1. **The example shows a click next to one fleet; three of the four kinds are
+1. **The example shows a click next to one fleet; two of the four kinds are
    registered by the send itself under a rule the player configured.** The
    opt-in is real and individual — no send, no reminder — but it is the
    dispatch, not a second click.
@@ -411,7 +413,31 @@ has not been confirmed by the ToolDev team; if they decide otherwise, the
 narrower fall-backs are a per-kind switch (as before 1.76.0) or the per-fleet
 tap only (the ad-hoc path).
 
+### Expedition waves: explicit tap (2026-12-03)
+
+**Verdict: Allowed — §1.4's textbook case.** Expedition reminders used to be
+registered by the send itself under an "Auto-detect returning waves" switch.
+That switch is gone: OG-E groups the returning expeditions into a wave (display
+only), and nothing is queued for it until the player taps to set it:
+
+- **"Set ntfy" on the expedition button.** Shown in place of "All sent" when
+  every expedition slot is used, the alarm clock is on, and a wave in flight
+  has no reminders yet. The tap sets the reminders for the waves in flight; it
+  is not a game action (no request to the game), so §1.1's "one click = one
+  action" is untouched. If it fails, the button offers the tap again.
+- **The wave bell in the event list** — grey until set, tap to set; tap again
+  to cancel. Same per-instance opt-in as the ad-hoc bell on a single fleet.
+- **"Set" on the dashboard wave card** — the same tap, from the dashboard.
+
+The reminder's content is still only the return time the player saw when
+sending; the tap happens with the player present. This moves expeditions from
+"registered by the send under a configured rule" to the per-instance click
+§1.4 gives as its allowed example.
+
 ### What would break this classification (do not build)
+
+- Arming an expedition wave (or any reminder) without the player's own tap
+  or send — e.g. bringing back an "auto-detect" that queues waves by itself.
 
 - Any reminder derived from an event the player did not cause (hostile fleets,
   another player's actions, finished builds or research).
