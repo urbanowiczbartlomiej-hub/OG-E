@@ -4,6 +4,36 @@ All notable changes to this project will be documented here. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 version numbers follow [Semantic Versioning](https://semver.org).
 
+## [1.78.0] — 2026-12-03
+
+### Changed
+
+- **Expedition reminders are set by your tap.** With the Alarm clock on, the
+  expedition button shows **Set ntfy** instead of **All sent** once a wave is
+  out. Tap it, it shows **Wait...**, then **Ntfy set** when the reminders are
+  on your phone. If something goes wrong it offers **Set ntfy** again, also
+  after a page reload.
+- **Two more places to set them.** The bell next to a returning wave in the
+  event list sets its reminders, and the dashboard wave card has a **Set**
+  button for a wave without reminders.
+- **Alarm settings, tidier.** Message comes first in every section, Times in
+  its own column, and the fleet-save options stack beside the message. The
+  Times boxes are narrower, and the notes under them are gone.
+
+### Removed
+
+- **Auto-detect returning waves** and **Reset to defaults** in the alarm
+  settings. Waves are set by your tap now, so the switch has nothing to do.
+
+### Fixed
+
+- **Expedition reminders stuck at "not set".** A wave the game had already
+  listed could wait a long time, or forever, before its reminders were
+  queued. Setting them by tap queues them right away.
+- **No more warnings in Chrome's extension error list** when OG-E quietly
+  repairs a stale game request token. That repair is routine and is now only
+  logged.
+
 ## [1.77.2] — 2026-11-30
 
 ### Fixed
