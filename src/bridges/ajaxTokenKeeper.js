@@ -501,7 +501,9 @@ const repairHolders = () => {
   if (repaired > 0) {
     stats.repairs += repaired;
     trace('repair', latest, `holders=${repaired}`);
-    logger.warn('[ajaxTokenKeeper] page was holding a spent ajax token — repaired', {
+    // Routine: the keeper doing its job. `log`, not `warn` — Chrome lists every
+    // extension warn/error on its Errors page, and a working repair is not one.
+    logger.log('[ajaxTokenKeeper] page was holding a spent ajax token — repaired', {
       holders: repaired,
       totalRepairs: stats.repairs,
     });
@@ -630,7 +632,9 @@ export const installAjaxTokenKeeper = () => {
       // it is the only way to tell "the fix is working" from "the fix never had
       // to fire".
       stats.staleOutgoing += 1;
-      logger.warn('[ajaxTokenKeeper] outgoing checkTarget carries a spent token', {
+      // Routine (we substitute the live token below) — `log`, not `warn`; see the
+      // repair log above.
+      logger.log('[ajaxTokenKeeper] outgoing checkTarget carries a spent token', {
         staleOutgoing: stats.staleOutgoing,
         willSubstitute: NORMALISE_OUTGOING && !rewriteDisarmed,
       });
