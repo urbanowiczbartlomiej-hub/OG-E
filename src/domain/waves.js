@@ -58,13 +58,24 @@
 // grouping can still change under us. Committing on first sight is what
 // made a half-sent wave pay for a reminder schedule it then threw away.
 //
-// A wave COMMITS — `committedAt` is stamped, and the caller may schedule
-// it — once either:
+// A wave COMMITS — `committedAt` is stamped — once either:
 //
 //   - its membership has been stable for {@link DEFAULT_SETTLE_SECONDS}
 //     (no new member joined in that window: the send has finished), or
-//   - its anchor is less than that window away, so waiting any longer
-//     would miss the first reminder (the late-login case).
+//   - its anchor is less than that window away, or
+//   - the player ARMS it (see "Armed" below): the tap says "this is the
+//     wave", so its membership is final at that moment.
+//
+// # Armed — the player's opt-in
+//
+// The seal is a grouping concern only. Nothing is scheduled for a wave
+// until the player sets its reminders by hand (`armedAt`, via
+// {@link armWaves}) — the expedition button's "Set ntfy", the wave bell on
+// the event list, or the dashboard card. The tool never arms a wave on its
+// own: a reminder is a per-instance opt-in (AGENTS.md §1.4,
+// docs/fair-play.md). This also removed a class of bugs: auto-scheduling
+// waited for the seal, and the seal only happened inside a sync pass that
+// the unchanged event list after the last send never triggered.
 //
 // After the stamp the wave is SEALED: it never gains a member, never
 // merges with another wave, and its anchor never moves. Members only
@@ -172,7 +183,13 @@ export const CLEANUP_GRACE_SEC = 60;
  * @property {number}   [membersChangedAt] Epoch SECONDS a member last
  *   JOINED. Drives the settle window; landings do not bump it.
  * @property {number}   [committedAt] Epoch SECONDS the wave was sealed and
- *   became schedulable. Absent ⇒ provisional (see the header).
+ *   stopped re-grouping. Absent ⇒ provisional (see the header). Sealing is
+ *   NOT scheduling — only {@link Wave.armedAt} is.
+ * @property {number}   [armedAt]   Epoch SECONDS the PLAYER set this wave's
+ *   reminders (the expedition button's "Set ntfy", the wave bell on the event
+ *   list, or the dashboard card). Absent ⇒ nothing is scheduled for it. The
+ *   tool never arms a wave on its own (fair-play §1.4: a reminder is a
+ *   per-instance opt-in, see docs/fair-play.md). Arming also seals.
  * @property {boolean}  [cancelled] This wave is suppressed — the scheduler
  *   skips it for the rest of its life. Set either by the user dismissing
  *   it from the Dashboard OR by the brand-new cleanup rule (a re-send made
@@ -271,6 +288,47 @@ const summarise = (group) => ({
  * @returns {boolean}
  */
 export const isWaveCommitted = (w) => typeof w.committedAt === 'number';
+
+/**
+ * Has the player set this wave's reminders (see the header's "Armed")?
+ *
+ * @param {Wave} w
+ * @returns {boolean}
+ */
+export const isWaveArmed = (w) => typeof w.armedAt === 'number';
+
+/**
+ * Does this wave still wait for the player's "set reminders" tap? Live (some
+ * member still returns in the future), not suppressed, not armed yet.
+ *
+ * @param {Wave} w
+ * @param {number} now  Epoch SECONDS.
+ * @returns {boolean}
+ */
+export const isWaveArmable = (w, now) =>
+  !w.cancelled && !isWaveArmed(w) && (w.returnAts.at(-1) ?? w.nextWaveAt) > now;
+
+/**
+ * Arm waves: stamp `armedAt` (and seal) on every wave `pick` selects that is
+ * not armed yet, and lift a tombstone — arming is the player saying "I want
+ * these reminders", which overrides an earlier cancel. Pure.
+ *
+ * @param {Wave[]} waves
+ * @param {(w: Wave) => boolean} pick
+ * @param {number} now  Epoch SECONDS.
+ * @returns {Wave[]} Fresh array.
+ */
+export const armWaves = (waves, pick, now) =>
+  waves.map((w) => {
+    if (!pick(w)) return w;
+    const rest = { ...w };
+    delete rest.cancelled;
+    return {
+      ...rest,
+      armedAt: w.armedAt ?? now,
+      committedAt: w.committedAt ?? now,
+    };
+  });
 
 /**
  * Should a provisional wave be sealed now? True once its membership has
@@ -541,6 +599,7 @@ const rebuild = (prev, members, now) => ({
   detectedAt: prev.detectedAt ?? now,
   membersChangedAt: prev.membersChangedAt ?? prev.detectedAt ?? now,
   committedAt: prev.committedAt,
+  ...(typeof prev.armedAt === 'number' ? { armedAt: prev.armedAt } : {}),
   ...(prev.cancelled ? { cancelled: true } : {}),
 });
 

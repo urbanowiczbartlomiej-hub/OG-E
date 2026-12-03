@@ -72,12 +72,14 @@ import { readFsSendHints } from '../../state/fsSendHints.js';
 import { syncAlarmClock, ALARM_CLOCK_NTFY_TOKEN_KEY, isValidNtfyToken } from '../../sync/alarmClock.js';
 import { parseUniverseId } from '../../lib/universeId.js';
 import { writeFleetReminderRings } from '../../state/fleetReminderRings.js';
+import { readWaveArmStatus, writeWaveArmStatus } from '../../state/waveArmStatus.js';
 import { debounce } from '../../lib/debounce.js';
 import { logger } from '../../lib/logger.js';
 import { safeLS, chromeStore } from '../../lib/storage.js';
 import { GAME } from '../../lib/gameDom.js';
 import {
   EVENT_BOX_LOADED_EVENT, FLEET_REMINDER_CHANGED_EVENT, ALARM_CLOCK_SYNCED_EVENT,
+  ARM_WAVES_EVENT,
 } from '../../lib/ogeEvents.js';
 import { isFleetdispatchPage } from '../shared/eventBoxGate.js';
 import {
@@ -264,7 +266,7 @@ const armLandings = (landings) => {
  * @property {(entry: AdhocAlarmClock) => void} armAdhoc    Arm (or re-arm) a fleet leg.
  * @property {(id: string) => void} disarmAdhoc           Cancel an armed leg.
  * @property {(waveId: string) => void} cancelWave        Tombstone an expedition wave.
- * @property {(waveId: string) => void} resendWave        Re-schedule a tombstoned wave's series.
+ * @property {(waveId: string) => void} armWave           Set one wave's reminders (lifts a tombstone).
  * @property {(id: string, offsets: number[], expiresAt: number) => void} cancelFsSlot
  *   Suppress the given fleet-save offsets for `id` until `expiresAt` (epoch s).
  * @property {(bodyKey: string) => void} guardianDismiss
@@ -353,6 +355,19 @@ export const installAlarmClockProducer = (opts = {}) => {
   const clearRetry = () => {
     if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
   };
+  /**
+   * A "Set ntfy" round did not reach ntfy. The command stays queued (the
+   * self-retry keeps trying), but the button is told at once so the player
+   * can see it and tap again instead of watching "Wait..." forever.
+   *
+   * @param {string} error
+   * @param {number} now
+   */
+  const reportArmFailure = (error, now) => {
+    const prev = readWaveArmStatus();
+    writeWaveArmStatus({ ...prev, armable: Math.max(prev.armable, 1), error, at: now });
+    document.dispatchEvent(new CustomEvent(ALARM_CLOCK_SYNCED_EVENT));
+  };
 
   const doRun = async () => {
     const forceSettings = pendingForce;
@@ -375,7 +390,6 @@ export const installAlarmClockProducer = (opts = {}) => {
     const eff = alarmClockConfigStore.get();
     const config = {
       masterEnabled: s.alarmClockMasterEnabled,
-      enabled: eff.alarmClockEnabled,
       fsEnabled: g.fsEnabled,
       fsThreshold: g.fsThreshold,
       fsOffsets: g.fsOffsets,
@@ -439,12 +453,13 @@ export const installAlarmClockProducer = (opts = {}) => {
     if (sig === lastSig && !force) return;
 
     const adhocCmds = pending.filter((c) => c.kind === 'arm' || c.kind === 'disarm');
-    const waveCmds = pending.filter((c) => c.kind === 'cancelWave' || c.kind === 'resendWave');
+    const waveCmds = pending.filter((c) => c.kind === 'cancelWave' || c.kind === 'armWave' || c.kind === 'resendWave');
+    const armAll = pending.some((c) => c.kind === 'armAllWaves');
     const adhocMutate = adhocCmds.length
       ? (/** @type {AdhocAlarmClock[]} */ entries) => applyAdhocCmds(entries, adhocCmds)
       : undefined;
     const waveMutate = waveCmds.length
-      ? (/** @type {Wave[]} */ waves) => applyWaveCmds(waves, waveCmds)
+      ? (/** @type {Wave[]} */ waves) => applyWaveCmds(waves, waveCmds, now)
       : undefined;
 
     // Durable per-slot FS cancellations (self-expiring; survives re-detection
@@ -489,7 +504,7 @@ export const installAlarmClockProducer = (opts = {}) => {
       const res = await syncAlarmClock(
         config,
         {
-          waveReturns: returns, present, adhocMutate, waveMutate,
+          waveReturns: returns, present, adhocMutate, waveMutate, armAll,
           fleetSaveCandidates, fsCancelById, localFleetSave: localFs,
           guardianAcked, fleetReminders: readFleetReminders(),
           fleetReminderCleared: Object.fromEntries(
@@ -513,6 +528,15 @@ export const installAlarmClockProducer = (opts = {}) => {
         // When each landed-fleet reminder rings — the Fleet reminder button
         // shows it. Written before the event below, which repaints the button.
         writeFleetReminderRings({ phone: true, rings: res.guardianRings ?? {} });
+        // What the expedition button needs for "Set ntfy". A wave whose posts
+        // failed stays armed (the next sync re-posts it), but the tap reports
+        // the failure so the player can tap again.
+        writeWaveArmStatus({
+          armable: res.armableWaves ?? 0,
+          phone: config.masterEnabled !== false,
+          error: res.failedKinds?.wave ?? '',
+          at: now,
+        });
         document.dispatchEvent(new CustomEvent(ALARM_CLOCK_SYNCED_EVENT));
         lastSig = sig;
         safeLS.set(sigKeyFor(universeId), sig);
@@ -538,10 +562,12 @@ export const installAlarmClockProducer = (opts = {}) => {
           // No channel to the phone at all — the button must say so, not
           // promise a ring that cannot come.
           writeFleetReminderRings({ phone: false, rings: {} });
+          writeWaveArmStatus({ armable: 0, phone: false, error: '', at: now });
           document.dispatchEvent(new CustomEvent(ALARM_CLOCK_SYNCED_EVENT));
         }
         if (res.reason !== 'no-ntfy-token') {
           logger.warn(`alarmClock: sync not applied (${res.reason ?? 'unknown'}), will retry`);
+          if (armAll) reportArmFailure(res.reason ?? 'sync failed', now);
           scheduleRetry();
         }
       }
@@ -550,6 +576,7 @@ export const installAlarmClockProducer = (opts = {}) => {
       // wait on an unrelated trigger; see RETRY_MIN_MS).
       pendingForce = true;
       logger.warn('alarmClock: sync failed, will retry', err);
+      if (armAll) reportArmFailure(err instanceof Error ? err.message : String(err), now);
       scheduleRetry();
     } finally {
       // Tell the UI to re-read the (possibly just-written) mirror — reliable
@@ -605,7 +632,11 @@ export const installAlarmClockProducer = (opts = {}) => {
   /** @param {string} waveId */
   const cancelWave = (waveId) => { pushPending(universeId, { kind: 'cancelWave', waveId }); forceNow(); };
   /** @param {string} waveId */
-  const resendWave = (waveId) => { pushPending(universeId, { kind: 'resendWave', waveId }); forceNow(); };
+  const armWave = (waveId) => { pushPending(universeId, { kind: 'armWave', waveId }); forceNow(); };
+  // The expedition button's "Set ntfy" (ARM_WAVES_EVENT): arm every wave in
+  // flight that has no reminders yet. A user tap → the immediate path.
+  const onArmWaves = () => { pushPending(universeId, { kind: 'armAllWaves' }); forceNow(); };
+  document.addEventListener(ARM_WAVES_EVENT, onArmWaves);
   /** @param {string} id @param {number[]} offsets @param {number} expiresAt */
   const cancelFsSlot = (id, offsets, expiresAt) => {
     addFleetSaveCancel(universeId, id, offsets, expiresAt, Math.floor(Date.now() / 1000));
@@ -683,7 +714,7 @@ export const installAlarmClockProducer = (opts = {}) => {
   // any of them propagates without a reload.
   /** @param {ReturnType<typeof alarmClockConfigStore.get>} r */
   const pickAlarmClockConfigSig = (r) =>
-    JSON.stringify({ e: r.alarmClockEnabled, s: r.alarmClockSchedule, t: r.templates });
+    JSON.stringify({ s: r.alarmClockSchedule, t: r.templates });
   let prevAlarmClockConfigSig = pickAlarmClockConfigSig(alarmClockConfigStore.get());
   const unsubAlarmClockConfig = alarmClockConfigStore.subscribe((next) => {
     const sig = pickAlarmClockConfigSig(next);
@@ -717,6 +748,7 @@ export const installAlarmClockProducer = (opts = {}) => {
   installed = {
     dispose: () => {
       document.removeEventListener(EVENT_BOX_LOADED_EVENT, onEventBox);
+      document.removeEventListener(ARM_WAVES_EVENT, onArmWaves);
       document.removeEventListener(FLEET_REMINDER_CHANGED_EVENT, onFleetReminderChanged);
       document.removeEventListener('visibilitychange', onVisibility);
       unsubConfig();
@@ -728,7 +760,7 @@ export const installAlarmClockProducer = (opts = {}) => {
     armAdhoc,
     disarmAdhoc,
     cancelWave,
-    resendWave,
+    armWave,
     cancelFsSlot,
     guardianDismiss,
     guardianAck,

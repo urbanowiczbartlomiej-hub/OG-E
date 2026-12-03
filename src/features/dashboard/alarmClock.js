@@ -25,6 +25,7 @@ import {
   ALARM_CLOCK_NTFY_TOKEN_KEY,
   deriveNtfyTopic,
   maskTopic,
+  armWaveFromDashboard,
 } from '../../sync/alarmClock.js';
 import {
   fetchScheduledMessages,
@@ -33,9 +34,9 @@ import {
   NTFY_MAX_DELAY_SEC,
 } from '../../sync/ntfyReconciler.js';
 import { alarmClockBadge } from '../../domain/alarmClockBadge.js';
+import { isWaveArmed } from '../../domain/waves.js';
 import { alarmClockConfigKeyFor } from '../../state/alarmClockConfig.js';
 import { galaxyScanConfigKeyFor } from '../../state/galaxyScanConfig.js';
-import { normalizeAlarmClockConfig } from '../../domain/alarmClockConfig.js';
 import { normalizeGalaxyScanConfig } from '../../domain/galaxyScanConfig.js';
 
 /**
@@ -57,12 +58,10 @@ import { normalizeGalaxyScanConfig } from '../../domain/galaxyScanConfig.js';
 const readKindFlags = async () => {
   const uni = getActiveUniverseId();
   if (!uni) return { waveOn: true, fsOn: true };
-  const [rc, gs] = await Promise.all([
-    chromeStore.get(alarmClockConfigKeyFor(uni)),
-    chromeStore.get(galaxyScanConfigKeyFor(uni)),
-  ]);
+  const gs = await chromeStore.get(galaxyScanConfigKeyFor(uni));
   return {
-    waveOn: normalizeAlarmClockConfig(rc).alarmClockEnabled,
+    // Waves have no kind switch any more: a wave rings once the player sets it.
+    waveOn: true,
     fsOn: normalizeGalaxyScanConfig(gs).fsEnabled,
   };
 };
@@ -547,6 +546,24 @@ const cancelWaveFromDashboard = async (universeId, waveId) => {
   }));
 };
 
+/**
+ * Dashboard-side "Set" on an expedition wave card: queue its reminders on ntfy
+ * and mark it armed (see `sync/alarmClock.armWaveFromDashboard`).
+ *
+ * @param {string} universeId
+ * @param {string} waveId
+ * @returns {Promise<void>}
+ */
+const armWaveFromDashboardCard = async (universeId, waveId) => {
+  try {
+    const res = await armWaveFromDashboard(universeId, waveId, Math.floor(Date.now() / 1000));
+    if (!res.ok) setPreviewStatus('set failed: ' + (res.reason ?? 'unknown'), 'warn');
+  } catch (err) {
+    setPreviewStatus('set failed: ' + /** @type {Error} */ (err).message, 'err');
+  }
+  void refreshPreview();
+};
+
 /** Short kind tag shown on every card of the unified list. */
 const KIND_LABEL = { wv: 'Expedition', ad: 'Ad-hoc', fs: 'Fleet-save', fr: 'Landed fleet' };
 
@@ -706,6 +723,20 @@ const renderWavesInto = (section, universeId, state, ntfyMap, kindOn = true) => 
     // Cancel button: only useful while the wave still has something to
     // tear down (pending ntfy ids the user actually wants killed). Hide
     // once it's already cancelled or no longer holds a queue.
+    // Set: a wave rings only once the player sets it (domain/waves.js
+    // "Armed"). Offered while the wave is still in the air and nothing of
+    // it is queued — not armed yet, or cancelled earlier.
+    const lastReturn = (w.returnAts ?? []).at(-1) ?? w.nextWaveAt;
+    if ((cancelled || !isWaveArmed(w)) && stillQueued.length === 0 && lastReturn > nowSec) {
+      const set = node('button', { class: 'rem-set', text: 'Set' });
+      set.setAttribute('type', 'button');
+      set.setAttribute('title', 'Set this wave\'s reminders on ntfy');
+      set.addEventListener('click', () => {
+        set.setAttribute('disabled', '');
+        void armWaveFromDashboardCard(universeId, w.id);
+      });
+      head.appendChild(set);
+    }
     if (!cancelled && stillQueued.length > 0) {
       const btn = node('button', { class: 'rem-cancel', text: '×' });
       btn.setAttribute('type', 'button');

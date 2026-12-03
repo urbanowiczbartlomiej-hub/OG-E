@@ -32,7 +32,10 @@ import { formatDuration } from './duration.js';
  * The full per-universe alarmClock config.
  *
  * @typedef {object} AlarmClockConfig
- * @property {boolean} alarmClockEnabled  Expedition-wave auto-alarmClock on/off.
+ * @property {boolean} alarmClockEnabled  RETIRED — was the expedition-wave
+ *   auto-reminder switch. Waves are now set only by the player's tap ("Set
+ *   ntfy" / wave bell / dashboard), so nothing reads it; the field is kept so
+ *   stored and synced configs keep round-tripping unchanged.
  * @property {string} alarmClockSchedule  Wave alarmClock cadence — a free-form
  *   minutes-first offset list AFTER the wave returns (e.g. `"0m, 10m, 30m, 60m"`).
  * @property {string} adhocSchedule  Ad-hoc alarmClock cadence — a free-form

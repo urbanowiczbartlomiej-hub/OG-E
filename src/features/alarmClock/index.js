@@ -35,7 +35,7 @@ export const installAlarmClock = () => {
     armAdhoc: producer.armAdhoc,
     disarmAdhoc: producer.disarmAdhoc,
     cancelWave: producer.cancelWave,
-    resendWave: producer.resendWave,
+    armWave: producer.armWave,
     cancelFsSlot: producer.cancelFsSlot,
   });
   uiRefresh = ui.refresh;

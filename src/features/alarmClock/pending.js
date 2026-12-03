@@ -29,6 +29,7 @@
 // @see ./eventList.js — renders the "syncing" state from it
 
 import { safeLS } from '../../lib/storage.js';
+import { armWaves } from '../../domain/waves.js';
 
 /** @typedef {import('../../domain/adhoc.js').AdhocAlarmClock} AdhocAlarmClock */
 /** @typedef {import('../../domain/waves.js').Wave} Wave */
@@ -40,8 +41,16 @@ import { safeLS } from '../../lib/storage.js';
  *   { kind: 'arm', entry: AdhocAlarmClock } |
  *   { kind: 'disarm', id: string } |
  *   { kind: 'cancelWave', waveId: string } |
- *   { kind: 'resendWave', waveId: string }
+ *   { kind: 'armWave', waveId: string } |
+ *   { kind: 'resendWave', waveId: string } |
+ *   { kind: 'armAllWaves' }
  * )} PendingCommand
+ *
+ * `armWave` — the player set ONE wave's reminders (event-list bell).
+ * `armAllWaves` — the expedition button's "Set ntfy": every armable wave in
+ *   flight. Applied AFTER the wave reconcile (it must cover a wave first seen
+ *   in that very pass), so it is not folded by {@link applyWaveCmds}.
+ * `resendWave` — legacy name of `armWave` (pre-"Set ntfy" queues); same effect.
  */
 
 /** @param {string} universeId @returns {string} */
@@ -107,21 +116,22 @@ export const applyAdhocCmds = (entries, cmds) => {
 };
 
 /**
- * Fold the wave commands (`cancelWave` / `resendWave`) into a wave list:
- * cancel tombstones, resend lifts the tombstone so the series reschedules.
- * Pure.
+ * Fold the per-wave commands into a wave list: cancel tombstones, arm (and
+ * its legacy name resend) sets the reminders and lifts a tombstone. Pure.
  *
  * @param {Wave[]} waves
  * @param {PendingCommand[]} cmds
+ * @param {number} [now]  Epoch SECONDS (the arm stamp); defaults to the clock.
  * @returns {Wave[]}
  */
-export const applyWaveCmds = (waves, cmds) => {
+export const applyWaveCmds = (waves, cmds, now = Math.floor(Date.now() / 1000)) => {
   let out = waves;
   for (const c of cmds) {
     if (c.kind === 'cancelWave') {
       out = out.map((w) => (w.id === c.waveId ? { ...w, cancelled: true } : w));
-    } else if (c.kind === 'resendWave') {
-      out = out.map((w) => (w.id === c.waveId ? { ...w, cancelled: false } : w));
+    } else if (c.kind === 'armWave' || c.kind === 'resendWave') {
+      const id = c.waveId;
+      out = armWaves(out, (w) => w.id === id, now);
     }
   }
   return out;
@@ -149,12 +159,14 @@ export const lastAdhocIntent = (cmds, id) => {
  *
  * @param {PendingCommand[]} cmds
  * @param {string} waveId
- * @returns {'cancelWave' | 'resendWave' | null}
+ * @returns {'cancelWave' | 'armWave' | null}
  */
 export const lastWaveIntent = (cmds, waveId) => {
-  let out = /** @type {'cancelWave' | 'resendWave' | null} */ (null);
+  let out = /** @type {'cancelWave' | 'armWave' | null} */ (null);
   for (const c of cmds) {
-    if ((c.kind === 'cancelWave' || c.kind === 'resendWave') && c.waveId === waveId) out = c.kind;
+    if (c.kind === 'armAllWaves') out = 'armWave';
+    else if (c.kind === 'cancelWave' && c.waveId === waveId) out = 'cancelWave';
+    else if ((c.kind === 'armWave' || c.kind === 'resendWave') && c.waveId === waveId) out = 'armWave';
   }
   return out;
 };

@@ -94,7 +94,7 @@ const stubApi = () => ({
   armAdhoc: vi.fn((entry) => writePending(parseUniverseId(location.host), [{ kind: 'arm', entry }])),
   disarmAdhoc: vi.fn(),
   cancelWave: vi.fn(),
-  resendWave: vi.fn(),
+  armWave: vi.fn(),
 });
 
 beforeEach(() => {

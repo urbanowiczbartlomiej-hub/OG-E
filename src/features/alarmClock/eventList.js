@@ -81,6 +81,7 @@ import { GAME } from '../../lib/gameDom.js';
 import { EXPEDITION_HEART_URI } from '../../lib/markerIcons.js';
 import { clock } from '../../lib/clock.js';
 import { clockHHMM } from '../../domain/clockFormat.js';
+import { isWaveArmed } from '../../domain/waves.js';
 
 /** @typedef {import('../../sync/alarmClock.js').AlarmClockState} AlarmClockState */
 /** @typedef {import('../../domain/adhoc.js').AdhocAlarmClock} AdhocAlarmClock */
@@ -317,7 +318,7 @@ const render = () => {
   const r = alarmClockConfigStore.get();
   const sectionOn = s.alarmClockMasterEnabled && isValidNtfyToken(s.alarmClockNtfyToken);
   const adhocOn = sectionOn; // ad-hoc alarmClock are always on when the section is
-  const waveOn = sectionOn && r.alarmClockEnabled;
+  const waveOn = sectionOn;
   // Fleet-save enable is per-universe (B3b) — read from the galaxyScanConfig
   // store. Deliberately NOT ntfy-token-gated (unlike the wave/ad-hoc badges):
   // since 1.50 the FS set is classified locally and the badge is the "this leg
@@ -382,21 +383,23 @@ const render = () => {
 
     const w = waveOf.get(row);
     if (w) {
+      // A wave rings only once the PLAYER armed it (domain/waves.js "Armed"):
+      // an unarmed wave shows the grey bell, tap = set its reminders.
       const pw = lastWaveIntent(pending, w.id);
-      const cancelled = pw ? pw === 'cancelWave' : Boolean(w.cancelled);
+      const on = pw ? pw === 'armWave' : (isWaveArmed(w) && !w.cancelled);
       const syncing = pw !== null ? ' syncing' : '';
       const isAnchor = anchor.get(w.id)?.rowId === id;
       if (isAnchor) {
-        if (cancelled) {
-          stamp(cell, `wave-off${syncing}`, 'resendWave', w.id,
-            waveTitle(w, r.alarmClockSchedule, 'Cancelled — click to resend the whole series'));
+        if (!on) {
+          stamp(cell, `wave-off${syncing}`, 'armWave', w.id,
+            waveTitle(w, r.alarmClockSchedule, 'Click to set reminders for this wave'));
         } else {
           stamp(cell, `wave${syncing}`, 'cancelWave', w.id,
             waveTitle(w, r.alarmClockSchedule, 'Click to cancel the whole wave'));
         }
       } else {
-        stamp(cell, cancelled ? 'member-off' : 'member', '', '',
-          'Part of an expedition-wave reminder');
+        stamp(cell, on ? 'member' : 'member-off', '', '',
+          on ? 'Part of an expedition-wave reminder' : 'Part of an expedition wave (no reminders set)');
       }
       continue;
     }
@@ -492,14 +495,14 @@ let installed = null;
  * @param {(entry: AdhocAlarmClock) => void} api.armAdhoc
  * @param {(id: string) => void} api.disarmAdhoc
  * @param {(waveId: string) => void} api.cancelWave
- * @param {(waveId: string) => void} api.resendWave
+ * @param {(waveId: string) => void} api.armWave
  * @param {(id: string, offsets: number[], expiresAt: number) => void} [api.cancelFsSlot]
  * @returns {{ dispose: () => void, refresh: () => void }}
  *   `refresh` re-reads the gist mirror and re-renders — call it after a
  *   sync so confirmed state appears without waiting on a storage event.
  */
 export const installEventListAlarmClock = ({
-  armAdhoc, disarmAdhoc, cancelWave, resendWave, cancelFsSlot = () => {},
+  armAdhoc, disarmAdhoc, cancelWave, armWave, cancelFsSlot = () => {},
 }) => {
   if (installed) return installed;
 
@@ -521,7 +524,7 @@ export const installEventListAlarmClock = ({
     const id = /** @type {HTMLElement} */ (row).id;
     const waveId = cell.getAttribute('data-oge-wave') || '';
     if (act === 'cancelWave' && waveId) cancelWave(waveId);
-    else if (act === 'resendWave' && waveId) resendWave(waveId);
+    else if (act === 'armWave' && waveId) armWave(waveId);
     else if (act === 'disarm') disarmAdhoc(id);
     else if (act === 'cancelFs') {
       // Re-derive from the freshest state at click time — the cancel window
@@ -633,7 +636,7 @@ const pickSig = (s) =>
 
 /** @param {ReturnType<typeof alarmClockConfigStore.get>} r @returns {string} */
 const pickAlarmClockConfigSig = (r) =>
-  JSON.stringify({ o: r.adhocSchedule, e: r.alarmClockEnabled });
+  JSON.stringify({ o: r.adhocSchedule, s: r.alarmClockSchedule });
 
 /**
  * Test-only reset.

@@ -130,6 +130,10 @@ import {
   BUTTON_TEXT,
   ALL_MAXED_LABEL,
   ALL_FLEETS_LABEL,
+  SET_NTFY_LABEL,
+  NTFY_SET_LABEL,
+  SET_NTFY_WAIT_MS,
+  shouldOfferSetNtfy,
   BG_IDLE,
   BG_MAX,
   BG_ERROR,
@@ -155,6 +159,8 @@ import {
   findPlanetWithExpSlot,
 } from './domHelpers.js';
 import { readExpStartCp, writeExpStartCp } from '../../state/expStartPlanet.js';
+import { readWaveArmStatus } from '../../state/waveArmStatus.js';
+import { ARM_WAVES_EVENT, ALARM_CLOCK_SYNCED_EVENT } from '../../lib/ogeEvents.js';
 
 // ── Module-level snapshot of `window.fleetDispatcher` ────────────────
 
@@ -254,6 +260,15 @@ export const installSendExpedition = () => {
   // a dispatch. Cleared by that tap, and by the page load a hop causes.
   let hopOnNextTap = false;
 
+  // "Set ntfy" mode — every slot is used and a wave in flight has no
+  // reminders yet, so the button offers to set them (in place of "All sent").
+  // The tap asks the alarm clock (ARM_WAVES_EVENT) and waits for its answer
+  // (ALARM_CLOCK_SYNCED_EVENT + state/waveArmStatus). Not a game action.
+  let setNtfyMode = false;
+  let setNtfyWaiting = false;
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let setNtfyTimer = null;
+
   // The eventbox-readiness gate (hold the button visibly disabled on
   // fleetdispatch until OGame's post-load eventbox XHR lands) now lives in
   // the shared Button — see `gateUntilEventBox` in the config below and
@@ -322,7 +337,99 @@ export const installSendExpedition = () => {
    *
    * @param {HTMLButtonElement} btn
    */
-  const paintAllMaxed = (btn) => paintCapLabel(btn, ALL_MAXED_LABEL);
+  const paintAllMaxed = (btn) => {
+    if (canOfferSetNtfy()) enterSetNtfy();
+    else paintCapLabel(btn, ALL_MAXED_LABEL);
+  };
+
+  /** @returns {boolean} */
+  const canOfferSetNtfy = () => {
+    const st = readWaveArmStatus();
+    return shouldOfferSetNtfy({
+      masterEnabled: settingsStore.get().alarmClockMasterEnabled,
+      phone: st.phone,
+      armable: st.armable,
+    });
+  };
+
+  const clearSetNtfyTimer = () => {
+    if (setNtfyTimer !== null) { clearTimeout(setNtfyTimer); setNtfyTimer = null; }
+  };
+
+  /** Show the sticky "Set ntfy" offer. */
+  const enterSetNtfy = () => {
+    const btn = controller?.el;
+    if (!btn) return;
+    if (capLabelTimer !== null) { clearTimeout(capLabelTimer); capLabelTimer = null; }
+    setNtfyMode = true;
+    setNtfyWaiting = false;
+    clearSetNtfyTimer();
+    setLabel(btn, SET_NTFY_LABEL);
+    controller?.setBg('main', BG_MAX);
+    controller?.setError(false);
+  };
+
+  /** Leave "Set ntfy" mode back to the idle button. */
+  const leaveSetNtfy = () => {
+    setNtfyMode = false;
+    setNtfyWaiting = false;
+    clearSetNtfyTimer();
+  };
+
+  /**
+   * The "Set ntfy" tap: ask the alarm clock to set every unarmed wave's
+   * reminders and wait for its answer. A failure (or no answer in
+   * {@link SET_NTFY_WAIT_MS}) gives the tap back.
+   *
+   * @param {HTMLButtonElement} btn
+   */
+  const handleSetNtfyTap = (btn) => {
+    if (setNtfyWaiting) return;
+    setNtfyWaiting = true;
+    setLabel(btn, 'Wait...');
+    controller?.setError(false);
+    document.dispatchEvent(new CustomEvent(ARM_WAVES_EVENT));
+    clearSetNtfyTimer();
+    setNtfyTimer = setTimeout(() => {
+      setNtfyTimer = null;
+      if (setNtfyWaiting) enterSetNtfy();
+    }, SET_NTFY_WAIT_MS);
+  };
+
+  /**
+   * The alarm clock finished a sync round: settle a pending "Set ntfy" tap,
+   * or offer / withdraw the offer when nothing is pending.
+   */
+  const onAlarmClockSynced = () => {
+    const btn = controller?.el;
+    if (!btn || busy) return;
+    const st = readWaveArmStatus();
+    if (setNtfyWaiting) {
+      if (st.error) {
+        enterSetNtfy();
+        controller?.setError(true);
+        btn.title = `Could not set the reminders: ${st.error}. Tap to try again.`;
+      } else if (st.armable === 0) {
+        leaveSetNtfy();
+        btn.title = '';
+        paintCapLabel(/** @type {HTMLButtonElement} */ (btn), NTFY_SET_LABEL, BG_IDLE);
+      }
+      return;
+    }
+    if (setNtfyMode && !canOfferSetNtfy()) {
+      // Armed elsewhere (event-list bell, dashboard) — withdraw the offer.
+      leaveSetNtfy();
+      setLabel(btn, BUTTON_TEXT);
+      controller?.setBg('main', BG_IDLE);
+      return;
+    }
+    // Every slot already used right after the last send's reload → offer at
+    // once, so the player need not first tap into "All sent".
+    if (!setNtfyMode && isGlobalExpeditionCapReached(fdCache.get()) && canOfferSetNtfy()) {
+      enterSetNtfy();
+    }
+  };
+  document.addEventListener(ALARM_CLOCK_SYNCED_EVENT, onAlarmClockSynced);
 
   /**
    * Error label (rose) painted when a Phase 2 dispatch can't proceed because
@@ -517,6 +624,10 @@ export const installSendExpedition = () => {
     if (errorMode) {
       errorMode = false;
       location.href = bareFleetdispatchUrl();
+      return;
+    }
+    if (setNtfyMode) {
+      handleSetNtfyTap(btn);
       return;
     }
     // The previous tap's send was refused for a reason local to this body (no
@@ -794,12 +905,16 @@ export const installSendExpedition = () => {
         hasAgoRoutine7: document.getElementById('ago_routine_7') !== null,
       }),
     );
+    // A reload with an unchanged event list runs no sync (so no synced event):
+    // offer "Set ntfy" from the last recorded status right away.
+    if (isGlobalExpeditionCapReached(fdCache.get()) && canOfferSetNtfy()) enterSetNtfy();
   };
 
   /**
    * Remove the button (if present). Safe to call when not rendered.
    */
   const removeButton = () => {
+    leaveSetNtfy();
     controller?.dispose();
     controller = null;
   };
@@ -839,6 +954,8 @@ export const installSendExpedition = () => {
       removeButton();
       unsubSettings();
       fdCache.detach();
+      document.removeEventListener(ALARM_CLOCK_SYNCED_EVENT, onAlarmClockSynced);
+      leaveSetNtfy();
       skipForTest = () => {};
       installed = null;
     },

@@ -42,7 +42,6 @@ import {
   alarmClockConfigTsKeyFor,
 } from '../../state/alarmClockConfig.js';
 import { syncRequestKeyFor } from '../../sync/scheduler.js';
-import { wireToggleChip, toggleChipOn, setToggleChip } from './chips.js';
 import {
   defaultGalaxyScanConfig,
   normalizeGalaxyScanConfig,
@@ -481,9 +480,8 @@ const makeTemplateEditor = ({ kind, idBase }) => {
 export const installAlarmClockConfig = ({ getUniverseId }) => {
   // One pane per reminder kind, owned by the AlarmClock section's sub-tab strip
   // (dashboard.html) rather than built here: the strip also hosts General +
-  // "Reminders set", so the tab bar has to live above this module. The footer is
-  // shared by all three panes — "Reset to defaults" resets both config slots at
-  // once, so it must not be duplicated per pane.
+  // "Reminders set", so the tab bar has to live above this module. The footer (the
+  // status line) is shared by all three panes.
   const wavePane = document.getElementById('alarmPaneExpo');
   const adhocPane = document.getElementById('alarmPaneAdhoc');
   const fsPane = document.getElementById('alarmPaneFs');
@@ -494,13 +492,6 @@ export const installAlarmClockConfig = ({ getUniverseId }) => {
   // ── wave / ad-hoc field widgets ──────────────────────────────────────
   // ids are OG-E's own hooks (not a game DOM contract) — kept next to the
   // code that emits them, used by the behavioural tests.
-  const waveEnabledInput = /** @type {HTMLButtonElement} */ (mk('button'));
-  waveEnabledInput.type = 'button';
-  waveEnabledInput.className = 'toggle-chip';
-  waveEnabledInput.id = 'remCfgWaveEnabled';
-  waveEnabledInput.textContent = 'Auto-detect returning waves';
-  wireToggleChip(waveEnabledInput, () => {});
-
   const waveEditor = makeOffsetEditor({
     idBase: 'remCfgWaveEditor',
     signed: false,
@@ -566,7 +557,7 @@ export const installAlarmClockConfig = ({ getUniverseId }) => {
    *
    * @param {string} cap
    * @param {HTMLElement[]} controls
-   * @param {{ note?: string, tail?: string, wide?: boolean, grow?: boolean }} [o]
+   * @param {{ note?: string, tail?: string, wide?: boolean, grow?: boolean, times?: boolean }} [o]
    *   `grow`: let the (single) control take the rest of the row. `tail`: a few
    *   words right after the control, finishing the label's sentence.
    * @returns {HTMLElement}
@@ -579,6 +570,7 @@ export const installAlarmClockConfig = ({ getUniverseId }) => {
     c.appendChild(capEl);
     for (const ctl of controls) {
       if (o.grow) ctl.classList.add('alarm-ctl');
+    if (o.times) ctl.classList.add('alarm-times');
       c.appendChild(ctl);
     }
     if (o.tail) {
@@ -592,6 +584,20 @@ export const installAlarmClockConfig = ({ getUniverseId }) => {
       c.appendChild(n);
     }
     return c;
+  };
+
+  /**
+   * Several cells stacked as ONE grid column (fleet-save's gates + Times beside
+   * its tall Message cell).
+   *
+   * @param {HTMLElement[]} cells
+   * @returns {HTMLElement}
+   */
+  const stack = (cells) => {
+    const col = mk('div');
+    col.className = 'alarm-stack';
+    col.append(...cells);
+    return col;
   };
 
   /**
@@ -612,34 +618,34 @@ export const installAlarmClockConfig = ({ getUniverseId }) => {
 
   // Labels read as a short sentence — keyword, control, what it does — the
   // Big Colony Hunting idiom.
+  // Every kind reads the same way: Message in the first column, Times in the
+  // second (fleet-save stacks its two gates above its Times there).
   paneGrid(adhocPane, [
-    cell('Times', [adhocEditor.element], { grow: true, note: 'around arrival: − before, 0 at, + after' }),
     cell('Message', [adhocTplEditor.element], { grow: true }),
+    cell('Times', [adhocEditor.element], { times: true }),
   ]);
 
   // No switches: fleet-save detection and the landed-fleet reminder are always
   // on. The first after-landing time is also when the landed-fleet reminder
   // rings (see domain/galaxyScanConfig.deriveFsGuardian).
   paneGrid(fsPane, [
-    cell('Min ships', [thresholdInput], { tail: 'make a fleet-save' }),
-    cell('Min flight', [minFlightInput], { tail: 'to count · 0 = any' }),
-    cell('Times', [fsEditor.element], { grow: true, note: 'around landing: − before, 0 at, + after · FR = also the Fleet reminder, always kept' }),
     cell('Message', [fsTplEditor.element], { grow: true }),
+    stack([
+      cell('Min ships', [thresholdInput], { tail: 'make a fleet-save' }),
+      cell('Min flight', [minFlightInput], { tail: 'to count · 0 = any' }),
+      cell('Times', [fsEditor.element], { times: true }),
+    ]),
   ]);
 
   paneGrid(wavePane, [
-    cell('Reminders', [waveEnabledInput], { tail: 'for every returning wave' }),
     cell('Message', [waveTplEditor.element], { grow: true }),
-    cell('Times', [waveEditor.element], { wide: true, grow: true, note: 'after the wave returns' }),
+    cell('Times', [waveEditor.element], { times: true }),
   ]);
 
-  const statusEl = mk('span', 'margin-left:12px;font-size:13px;');
+  const statusEl = mk('span', 'font-size:13px;');
   statusEl.id = 'remCfgStatus';
-  const resetBtn = /** @type {HTMLButtonElement} */ (mk('button', undefined, 'Reset to defaults'));
-  resetBtn.id = 'remCfgReset';
   const controls = mk('div', 'margin-top:10px;display:flex;align-items:center;gap:8px;');
   controls.className = 'controls';
-  controls.appendChild(resetBtn);
   controls.appendChild(statusEl);
   footer.appendChild(controls);
 
@@ -667,7 +673,6 @@ export const installAlarmClockConfig = ({ getUniverseId }) => {
    * @param {import('../../domain/alarmClockConfig.js').AlarmClockConfig} cfg
    */
   const fillAlarmClock = (cfg) => {
-    setToggleChip(waveEnabledInput, cfg.alarmClockEnabled);
     waveEditor.setFromString(cfg.alarmClockSchedule);
     adhocEditor.setFromString(cfg.adhocSchedule);
     waveTplEditor.setFromTemplate(cfg.templates.wave);
@@ -760,7 +765,6 @@ export const installAlarmClockConfig = ({ getUniverseId }) => {
       return null;
     }
     return normalizeAlarmClockConfig({
-      alarmClockEnabled: toggleChipOn(waveEnabledInput),
       alarmClockSchedule: schedule,
       adhocSchedule,
       templates: {
@@ -851,30 +855,6 @@ export const installAlarmClockConfig = ({ getUniverseId }) => {
       if (t instanceof HTMLElement && t.closest(SAVE_TRIGGER)) autosave.schedule();
     });
   }
-
-  // Reset is DESTRUCTIVE under autosave (defaults persist and sync out,
-  // wiping hand-written schedules and templates), so it takes two taps: the
-  // first arms, the second (within 3 s) applies + saves.
-  /** @type {ReturnType<typeof setTimeout> | null} */
-  let resetTimer = null;
-  const disarmReset = () => {
-    if (resetTimer) clearTimeout(resetTimer);
-    resetTimer = null;
-    resetBtn.textContent = 'Reset to defaults';
-  };
-  resetBtn.addEventListener('click', () => {
-    if (!resetTimer) {
-      resetBtn.textContent = 'Sure? Tap again';
-      setStatus('Resets & saves defaults.', '#e6a23c');
-      resetTimer = setTimeout(() => { disarmReset(); setStatus(''); }, 3000);
-      return;
-    }
-    disarmReset();
-    fillAlarmClock(defaultAlarmClockConfig());
-    fillFs(defaultGalaxyScanConfig());
-    setStatus('Defaults restored.', '#e6a23c');
-    autosave.schedule();
-  });
 
   return { refresh: () => void refresh() };
 };

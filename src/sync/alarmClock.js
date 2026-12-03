@@ -71,7 +71,7 @@
 import { getToken, getGistId } from './gist.js';
 import { chromeStore } from '../lib/storage.js';
 import { logger } from '../lib/logger.js';
-import { reconcileWaves, isWaveCommitted } from '../domain/waves.js';
+import { reconcileWaves, isWaveArmed, isWaveArmable, armWaves } from '../domain/waves.js';
 import { reconcileAdhoc, parseAdhocOffsets } from '../domain/adhoc.js';
 import {
   reconcileFleetSaves, detectFsLandings, parseFsOffsets,
@@ -82,6 +82,8 @@ import {
   titlesFor, NTFY_MAX_DELAY_SEC, NTFY_MIN_DELAY_SEC,
 } from './ntfyReconciler.js';
 import { clickUrlFor, decodeClick, planQueue, seriesInQueue } from '../domain/ntfyQueue.js';
+import { normalizeAlarmClockConfig } from '../domain/alarmClockConfig.js';
+import { alarmClockConfigKeyFor } from '../state/alarmClockConfig.js';
 
 /**
  * @typedef {import('../domain/waves.js').Wave} Wave
@@ -103,7 +105,6 @@ import { clickUrlFor, decodeClick, planQueue, seriesInQueue } from '../domain/nt
  * @property {boolean} [masterEnabled] Master switch for the whole section.
  *   When false, NEITHER kind is queued (everything is swept) regardless of
  *   the per-kind flags. Absent ⇒ treated as on (back-compat for direct callers).
- * @property {boolean} enabled       Auto expedition-WAVE alarmClock on/off.
  * @property {boolean} [fsEnabled]   Fleet-save auto-detection on/off. When
  *   false, detected entries are kept in state but nothing is queued on ntfy.
  * @property {number} [fsThreshold]   Minimum total ships to classify as a save.
@@ -463,6 +464,8 @@ const resolveNtfyToken = async (configToken) => {
  *   {@link reconcileWaves} (used by the event-list "cancel this wave"
  *   action to tombstone a wave game-side; the flag is then carried
  *   forward by the overlap match). Omitted on the periodic pass.
+ * @param {boolean} [dom.armAll]  The player tapped "Set ntfy": arm every
+ *   armable wave (applied after {@link reconcileWaves}).
  * @param {FleetSaveCandidate[]} [dom.fleetSaveCandidates]  Every OWN fleet leg
  *   present this scan (id + arrival + ship count + label). The full candidate
  *   set; {@link reconcileFleetSaves} applies the ship + flight-time gates
@@ -489,7 +492,7 @@ const resolveNtfyToken = async (configToken) => {
  *   than the clearing must not bring it back.
  * @param {number} now             Epoch SECONDS, injected by the caller.
  * @param {string} universeId      OGame server id; ntfy push title prefix.
- * @returns {Promise<{ ok: boolean, reason?: string, changed?: boolean, scheduled?: number, cancelled?: number, fleetSave?: FleetSaveAlarmClock[], landings?: LandedFleetSave[], failedKinds?: Record<string, string>, guardianRings?: Record<string, number> }>}
+ * @returns {Promise<{ ok: boolean, reason?: string, changed?: boolean, scheduled?: number, cancelled?: number, fleetSave?: FleetSaveAlarmClock[], landings?: LandedFleetSave[], failedKinds?: Record<string, string>, guardianRings?: Record<string, number>, armableWaves?: number }>}
  *   `failedKinds` maps each notification kind whose pushes could NOT be
  *   queued this round to a short reason — the caller surfaces it in game
  *   (see `state/ntfyHealth.js`). Empty when everything queued.
@@ -498,10 +501,12 @@ const resolveNtfyToken = async (configToken) => {
  *   which never import alarmClock). `landings` are the fleet-saves detected as
  *   just-landed this run — the caller arms the fleet-reminder store with them.
  *   Absent on early `{ ok: false }` returns.
+ *   `armableWaves` counts the live waves still waiting for the player's
+ *   "set reminders" tap — the expedition button offers "Set ntfy" for them.
  */
 export const syncAlarmClock = async (config, dom, now, universeId) => {
   const {
-    waveReturns, present, adhocMutate, waveMutate,
+    waveReturns, present, adhocMutate, waveMutate, armAll = false,
     fleetSaveCandidates = [], fsCancelById = {}, localFleetSave = [],
     guardianAcked = {}, fleetReminders = [], fleetReminderCleared = {},
   } = dom;
@@ -515,7 +520,9 @@ export const syncAlarmClock = async (config, dom, now, universeId) => {
 
   // Master switch gates every kind; absent ⇒ on (direct-caller back-compat).
   const master = config.masterEnabled !== false;
-  const waveActive = master && Boolean(config.enabled);
+  // Waves need no kind switch of their own: nothing is set for a wave until
+  // the player arms it by hand, so the master switch is the only gate.
+  const waveActive = master;
   const adhocActive = master;
   const fsActive = master && Boolean(config.fsEnabled);
   const guardianOn = master && Boolean(config.guardianEnabled);
@@ -680,7 +687,13 @@ export const syncAlarmClock = async (config, dom, now, universeId) => {
   const prevWaves = local?.waves ?? [];
   const prevNotify = local?.notifyState ?? {};
   const prevWavesMutated = waveMutate ? waveMutate(prevWaves) : prevWaves;
-  const { waves } = reconcileWaves(prevWavesMutated, waveReturns, now);
+  const reconciled = reconcileWaves(prevWavesMutated, waveReturns, now).waves;
+  // "Set ntfy" (arm every armable wave) applies AFTER the reconcile so it
+  // also covers a wave first seen in this very pass — the tap usually comes
+  // right after the last send's reload.
+  const waves = armAll && waveActive
+    ? armWaves(reconciled, (w) => isWaveArmable(w, now), now)
+    : reconciled;
   /** @type {Record<string, NotifyEntry>} */
   const notifyState = {};
   /** @type {Set<string>} */
@@ -688,22 +701,31 @@ export const syncAlarmClock = async (config, dom, now, universeId) => {
   /** @type {Map<string, string>} local wave id → its queue key */
   const waveKeyOf = new Map();
   const queuedWaves = [...queued.wv.values()];
-  for (const w of waves) {
+  for (let i = 0; i < waves.length; i++) {
+    let w = waves[i];
     let baseAt = prevNotify[w.id]?.baseAt ?? w.anchorAt ?? w.nextWaveAt;
     const match = queuedWaves.find((q) => !adoptedKeys.has(q.key)
       && Math.abs(q.anchor - baseAt) <= WAVE_ADOPT_SEC);
     if (match) {
       baseAt = match.anchor;
       adoptedKeys.add(match.key);
+      // The queue already holds this wave's series: the player armed it —
+      // here earlier, or on another device. Either way it is armed.
+      if (!isWaveArmed(w) && !w.cancelled) {
+        w = { ...w, armedAt: now, committedAt: w.committedAt ?? now };
+        waves[i] = w;
+      }
     }
     const key = match ? match.key : `w${baseAt}`;
     waveKeyOf.set(w.id, key);
     notifyState[w.id] = { baseAt, scheduledMessageIds: [] };
     if (w.cancelled) gone.wv.add(`wv:${key}`);
-    else if (waveActive && isWaveCommitted(w)) {
+    else if (waveActive && isWaveArmed(w)) {
       wanted.wv.push({ kind: 'wv', key, anchor: baseAt, plan: offsetsForSchedule(config.schedule) });
     }
   }
+  /** Waves still waiting for the player's "set reminders" tap. */
+  const armableWaves = waveActive ? waves.filter((w) => isWaveArmable(w, now)).length : 0;
   for (const q of queuedWaves) {
     if (!adoptedKeys.has(q.key) && q.anchor <= now) gone.wv.add(`wv:${q.key}`);
   }
@@ -793,7 +815,7 @@ export const syncAlarmClock = async (config, dom, now, universeId) => {
   /** @type {Record<string, number>} bodyKey → when its reminder rings */
   const guardianRings = {};
   for (const w of wanted.fr) guardianRings[w.key] = w.anchor + (w.plan[0] ?? 0);
-  return { ok: true, changed, scheduled, cancelled, fleetSave, landings, failedKinds, guardianRings };
+  return { ok: true, changed, scheduled, cancelled, fleetSave, landings, failedKinds, guardianRings, armableWaves };
 };
 
 /**
@@ -820,4 +842,70 @@ const readLocalAlarmClock = async (universeId) => {
   } catch {
     return null;
   }
+};
+
+/**
+ * Set ONE expedition wave's reminders from the dashboard — the player's tap on
+ * the wave card, made away from the game tab (fair-play §1.4: a per-instance
+ * opt-in; the times were fixed when the player sent the wave).
+ *
+ * Posts the wave's missing slots straight to ntfy under the SAME identity the
+ * game-side reconcile would use (`wv`, key `w<baseAt>`), so the producer finds
+ * the series already queued on its next pass and adopts it instead of posting
+ * a second copy. Then marks the wave armed in this device's mirror (the
+ * game side's local wave state) so it stays armed across scans.
+ *
+ * @param {string} universeId
+ * @param {string} waveId
+ * @param {number} now  Epoch SECONDS.
+ * @returns {Promise<{ ok: boolean, reason?: string, posted?: number }>}
+ */
+export const armWaveFromDashboard = async (universeId, waveId, now) => {
+  const ntfyToken = await resolveNtfyToken('');
+  if (!ntfyToken) return { ok: false, reason: 'no ntfy token' };
+  const topic = await deriveNtfyTopic(ntfyToken);
+  if (!topic) return { ok: false, reason: 'no ntfy token' };
+  const local = await readLocalAlarmClock(universeId);
+  const wave = local?.waves?.find((w) => w.id === waveId);
+  if (!local || !wave) return { ok: false, reason: 'wave already gone' };
+
+  const config = normalizeAlarmClockConfig(await chromeStore.get(alarmClockConfigKeyFor(universeId)));
+  const baseAt = local.notifyState?.[waveId]?.baseAt ?? wave.anchorAt ?? wave.nextWaveAt;
+  const key = `w${baseAt}`;
+  const wvTitle = titlesFor(universeId).wv;
+  const queue = (await fetchQueue({ topic, token: ntfyToken }))
+    .filter((m) => m.title === wvTitle)
+    .map((m) => ({ id: m.id, time: m.time, identity: decodeClick(m.click) }))
+    .filter((m) => m.identity && m.identity.kind === 'wv')
+    .map((m) => /** @type {import('../domain/ntfyQueue.js').QueuedMessage} */ (m));
+  const { post } = planQueue({
+    wanted: [{ kind: 'wv', key, anchor: baseAt, plan: offsetsForSchedule(config.alarmClockSchedule) }],
+    queue, gone: new Set(), now,
+    minDelaySec: NTFY_MIN_DELAY_SEC, maxDelaySec: NTFY_MAX_DELAY_SEC,
+  });
+  /** @type {string[]} */
+  const ids = queue.filter((m) => m.identity.key === key && m.time > now).map((m) => m.id);
+  for (const order of post) {
+    const id = order.identity;
+    const look = renderReminder({
+      kind: 'wv', universeId, anchor: id.anchor, fireAt: order.fireAt,
+      i: Math.max(0, id.plan.indexOf(id.slot)), total: id.plan.length,
+      template: config.templates?.wave, leg: undefined, coords: '',
+    });
+    ids.push(await postReminder({
+      topic, token: ntfyToken, fireAt: order.fireAt, now,
+      title: look.title, body: look.body, priority: look.priority, icon: look.icon,
+      click: clickUrlFor(universeId, id),
+    }));
+  }
+
+  /** @type {AlarmClockState} */
+  const next = {
+    ...local,
+    updatedAt: new Date().toISOString(),
+    waves: armWaves(local.waves, (w) => w.id === waveId, now),
+    notifyState: { ...local.notifyState, [waveId]: { baseAt, scheduledMessageIds: ids } },
+  };
+  await mirrorForPreview(universeId, next, ntfyToken);
+  return { ok: true, posted: post.length };
 };

@@ -79,7 +79,7 @@ const openDrawer = (key) => {
   for (const d of t.querySelectorAll('.alarm-drawer')) {
     d.classList.toggle('open', /** @type {HTMLElement} */ (d).dataset.kind === target);
   }
-  // The shared "Reset to defaults" row belongs to an open drawer only — and
+  // The shared status row belongs to an open drawer only — and
   // sits right under it, inside that kind's card.
   const footer = document.getElementById('alarmCfgFooter');
   if (footer) {
@@ -177,7 +177,8 @@ const paint = async () => {
   setTimes('expo', timesLine(ac.alarmClockSchedule));
   setKindState('adhoc', null);
   setKindState('fs', null);
-  setKindState('expo', ac.alarmClockEnabled);
+  // Expedition waves have no switch: each one is set by the player's tap.
+  setKindState('expo', null);
 };
 
 /**

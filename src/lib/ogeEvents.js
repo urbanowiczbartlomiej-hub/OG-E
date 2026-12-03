@@ -64,6 +64,15 @@ export const FLEET_REMINDER_CHANGED_EVENT = 'oge:fleetReminderChanged';
  */
 export const ALARM_CLOCK_SYNCED_EVENT = 'oge:alarmClockSynced';
 
+/**
+ * Fired on `document` by the expedition button when the player taps "Set
+ * ntfy": set the reminders for every expedition wave in flight that has none
+ * yet. The alarm-clock producer handles it; the outcome comes back as the
+ * next {@link ALARM_CLOCK_SYNCED_EVENT} plus `state/waveArmStatus.js`. An
+ * event (not an import) because no feature imports another feature.
+ */
+export const ARM_WAVES_EVENT = 'oge:armWaves';
+
 // ── Fleet-courier protocol (defined in fleetProtocol.js; re-exported here so
 //    callers have one import surface for every event name) ──────────────────
 export { FD_CMD_EVENT, FD_RES_EVENT, FD_SEND_RESULT_EVENT } from './fleetProtocol.js';

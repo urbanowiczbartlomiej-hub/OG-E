@@ -77,6 +77,33 @@ export const BUTTON_TEXT = 'Exped';
 export const ALL_MAXED_LABEL = 'All sent';
 
 /**
+ * Shown INSTEAD of {@link ALL_MAXED_LABEL} while the alarm clock is on and an
+ * expedition wave in flight has no reminders yet: the tap sets them. Sticky
+ * (not a transient) — it is an offer, not a verdict. Reminders are set only
+ * by this kind of explicit tap (fair-play §1.4; docs/fair-play.md).
+ */
+export const SET_NTFY_LABEL = 'Set ntfy';
+
+/** Brief confirmation after "Set ntfy" reached ntfy. */
+export const NTFY_SET_LABEL = 'Ntfy set';
+
+/**
+ * How long "Set ntfy" waits for the alarm clock's answer before giving the
+ * tap back (the request stays queued and retries on its own; the player can
+ * simply tap again).
+ */
+export const SET_NTFY_WAIT_MS = 20_000;
+
+/**
+ * Pure: offer "Set ntfy"? Alarm clock can reach the phone and at least one
+ * wave in flight still has no reminders.
+ *
+ * @param {{ masterEnabled: boolean, phone: boolean, armable: number }} s
+ * @returns {boolean}
+ */
+export const shouldOfferSetNtfy = (s) => s.masterEnabled && s.phone && s.armable > 0;
+
+/**
  * Transient copy when every GENERAL fleet slot is in use (T11) — distinct
  * from {@link ALL_MAXED_LABEL} so the user can tell "my expedition budget
  * is spent" apart from "no fleet of any kind can launch right now".
