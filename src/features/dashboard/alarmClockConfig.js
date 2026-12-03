@@ -667,12 +667,17 @@ export const installAlarmClockConfig = ({ getUniverseId }) => {
     fsEditor.setFromString(cfg.fsOffsets);
   };
 
+  // The retired wave switch (`alarmClockEnabled`) has no control any more but
+  // must round-trip unchanged: dropping it would make an untouched form differ
+  // from the stored config and write (and sync-stamp) it on a mere look.
+  let retiredWaveEnabled = false;
   /**
    * Populate the wave + ad-hoc widgets and all three message templates from a
    * per-server alarmClock config.
    * @param {import('../../domain/alarmClockConfig.js').AlarmClockConfig} cfg
    */
   const fillAlarmClock = (cfg) => {
+    retiredWaveEnabled = cfg.alarmClockEnabled;
     waveEditor.setFromString(cfg.alarmClockSchedule);
     adhocEditor.setFromString(cfg.adhocSchedule);
     waveTplEditor.setFromTemplate(cfg.templates.wave);
@@ -765,6 +770,7 @@ export const installAlarmClockConfig = ({ getUniverseId }) => {
       return null;
     }
     return normalizeAlarmClockConfig({
+      alarmClockEnabled: retiredWaveEnabled,
       alarmClockSchedule: schedule,
       adhocSchedule,
       templates: {
