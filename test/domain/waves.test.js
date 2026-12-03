@@ -15,6 +15,9 @@ import {
   reconcileWaves,
   pruneNotifyState,
   isWaveCommitted,
+  isWaveArmed,
+  isWaveArmable,
+  armWaves,
   DEFAULT_CLUSTER_GAP_SECONDS,
   DEFAULT_SETTLE_SECONDS,
   PROVISIONAL_JOIN_SECONDS,
@@ -421,5 +424,40 @@ describe('pruneNotifyState', () => {
     const state = { w_a: { baseAt: 1 } };
     pruneNotifyState(state, []);
     expect(state).toEqual({ w_a: { baseAt: 1 } });
+  });
+});
+
+describe('armWaves — the player opt-in', () => {
+  /** @param {object} [o] */
+  const w = (o = {}) => ({
+    id: 'w_1', memberIds: ['a'], anchorAt: T + 100, nextWaveAt: T + 100,
+    fleetCount: 1, returnAts: [T + 100], origins: ['1:1:1'], ...o,
+  });
+
+  it('a fresh wave is unarmed and armable while it has not returned', () => {
+    expect(isWaveArmed(w())).toBe(false);
+    expect(isWaveArmable(w(), T)).toBe(true);
+    expect(isWaveArmable(w(), T + 100)).toBe(false);
+  });
+
+  it('arming stamps armedAt, seals the wave and lifts a cancel', () => {
+    const [a] = armWaves([w({ cancelled: true })], () => true, T);
+    expect(a.armedAt).toBe(T);
+    expect(a.committedAt).toBe(T);
+    expect(a.cancelled).toBeUndefined();
+    expect(isWaveArmed(a)).toBe(true);
+    expect(isWaveArmable(a, T)).toBe(false);
+  });
+
+  it('re-arming keeps the first stamps; unpicked waves are untouched', () => {
+    const armed = w({ armedAt: T - 50, committedAt: T - 60 });
+    const other = w({ id: 'w_2' });
+    const out = armWaves([armed, other], (x) => x.id === 'w_1', T);
+    expect(out[0]).toMatchObject({ armedAt: T - 50, committedAt: T - 60 });
+    expect(out[1]).toBe(other);
+  });
+
+  it('a cancelled wave is not armable by the bulk tap', () => {
+    expect(isWaveArmable(w({ cancelled: true }), T)).toBe(false);
   });
 });

@@ -25,7 +25,6 @@ vi.mock('../../../src/lib/storage.js', () => ({
 import { chromeStore } from '../../../src/lib/storage.js';
 import { installAlarmClockConfig } from '../../../src/features/dashboard/alarmClockConfig.js';
 import { installScanColonyConfig } from '../../../src/features/dashboard/scanConfig.js';
-import { defaultGalaxyScanConfig } from '../../../src/domain/galaxyScanConfig.js';
 import { defaultAlarmClockConfig } from '../../../src/domain/alarmClockConfig.js';
 import { defaultAlarmClockTemplates } from '../../../src/domain/alarmClockTemplates.js';
 
@@ -66,15 +65,6 @@ const settleScan = async () => {
 const install = () => installAlarmClockConfig({ getUniverseId: () => UNI });
 
 const $ = (/** @type {string} */ sel) => /** @type {HTMLInputElement} */ (document.querySelector(sel));
-
-// The Enabled toggles are `<button class="toggle-chip">` pills whose
-// `.on` class IS the boolean state (see chips.js toggleChipOn/setToggleChip) —
-// they are NOT <input> checkboxes, so read/set them the way production does
-// rather than via `.checked` (which reads/writes undefined on a <button>).
-/** Is a toggle-chip on? @param {string} sel */
-const chipOn = (sel) => !!document.querySelector(sel)?.classList.contains('on');
-/** Set a toggle-chip on/off (mirrors setToggleChip). @param {string} sel @param {boolean} on */
-const setChip = (sel, on) => { document.querySelector(sel)?.classList.toggle('on', !!on); };
 
 // ── per-entry offset editor helpers ───────────────────────────────────────
 // Each offset list is a row editor (container id + `${id}Add` button, rows with
@@ -281,26 +271,6 @@ describe('AlarmClock fleet-save config editor', () => {
     expect(saved.fsOffsets).toBe('-7m, 12m');
   });
 
-  it('reset is two-step: first tap only arms, second tap restores + autosaves defaults', async () => {
-    store.set(CFG_KEY, { fsEnabled: true, fsThreshold: 50000 });
-    install().refresh();
-    await flush();
-    expect($('#remCfgFsThreshold').value).toBe('50000');
-
-    // First tap arms only — a misclick must not wipe hand-written config.
-    $('#remCfgReset').dispatchEvent(new Event('click', { bubbles: true }));
-    expect($('#remCfgFsThreshold').value).toBe('50000');
-    expect(/** @type {any} */ (store.get(CFG_KEY)).fsThreshold).toBe(50000);
-
-    // Second tap applies + persists via autosave.
-    $('#remCfgReset').dispatchEvent(new Event('click', { bubbles: true }));
-    expect($('#remCfgFsThreshold').value).toBe(String(defaultGalaxyScanConfig().fsThreshold));
-    vi.advanceTimersByTime(600);
-    await flush();
-    expect(/** @type {any} */ (store.get(CFG_KEY)).fsThreshold)
-      .toBe(defaultGalaxyScanConfig().fsThreshold);
-  });
-
   it('a no-op interaction writes neither slot (no newest-wins stamp from a stale device)', async () => {
     store.set(CFG_KEY, { fsEnabled: true, fsThreshold: 50000 });
     store.set(ALARM_CLOCK_KEY, { alarmClockEnabled: true });
@@ -318,7 +288,8 @@ describe('AlarmClock wave + ad-hoc config editor', () => {
     install().refresh();
     await flush();
     const d = defaultAlarmClockConfig();
-    expect(chipOn('#remCfgWaveEnabled')).toBe(d.alarmClockEnabled);
+    // The retired auto-detect toggle is gone — waves are armed by a tap.
+    expect(document.querySelector('#remCfgWaveEnabled')).toBeNull();
     expect(readEditor('remCfgWaveEditor')).toBe(d.alarmClockSchedule);
     // The ad-hoc lead time is now a signed chip editor; default '-1m'.
     expect(readEditor('remCfgAdhocOffsets')).toBe(d.adhocSchedule);
@@ -328,7 +299,6 @@ describe('AlarmClock wave + ad-hoc config editor', () => {
     store.set(ALARM_CLOCK_KEY, { alarmClockEnabled: true, alarmClockSchedule: '5m, 15m', adhocSchedule: '-10m, 0m' });
     install().refresh();
     await flush();
-    expect(chipOn('#remCfgWaveEnabled')).toBe(true);
     expect(readEditor('remCfgWaveEditor')).toBe('5m, 15m');
     expect(readEditor('remCfgAdhocOffsets')).toBe('-10m, 0m');
   });
@@ -343,10 +313,11 @@ describe('AlarmClock wave + ad-hoc config editor', () => {
   });
 
   it('saves the wave/ad-hoc config to the per-universe slot + timestamp (and pokes sync)', async () => {
+    // The retired field round-trips untouched (a save must not flip it).
+    store.set(ALARM_CLOCK_KEY, { alarmClockEnabled: true });
     install().refresh();
     await flush();
 
-    setChip('#remCfgWaveEnabled', true);
     setEditor('remCfgWaveEditor', ['0m', '20m']);
     setEditor('remCfgAdhocOffsets', ['-90s', '0m']);
     await settle();
@@ -364,10 +335,10 @@ describe('AlarmClock wave + ad-hoc config editor', () => {
     install().refresh();
     await flush();
     $('#remCfgFsThreshold').value = '250000';
-    setChip('#remCfgWaveEnabled', true);
+    setEditor('remCfgWaveEditor', ['0m', '25m']);
     await settle();
-    expect(/** @type {any} */ (store.get(CFG_KEY)).fsEnabled).toBe(true);
-    expect(/** @type {any} */ (store.get(ALARM_CLOCK_KEY)).alarmClockEnabled).toBe(true);
+    expect(/** @type {any} */ (store.get(CFG_KEY)).fsThreshold).toBe(250000);
+    expect(/** @type {any} */ (store.get(ALARM_CLOCK_KEY)).alarmClockSchedule).toBe('0m, 25m');
   });
 
   it('rejects an unparseable ad-hoc lead time and does not save', async () => {

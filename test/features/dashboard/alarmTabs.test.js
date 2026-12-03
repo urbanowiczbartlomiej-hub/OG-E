@@ -176,19 +176,19 @@ describe('Alarm clock shell — tile summaries', () => {
     expect(times('adhoc')).toBe('-5m · 0m');
     expect(times('fs')).toBe('0m · 10m');
     expect(times('expo')).toBe('0m · 5m'); // times stay readable while off
-    // Only Expeditions has a switch: ad-hoc and fleet-save are always on.
-    expect([pill('adhoc'), pill('fs'), pill('expo')]).toEqual(['', '', 'off']);
+    // No kind has a switch any more: waves are armed by the player's tap.
+    expect([pill('adhoc'), pill('fs'), pill('expo')]).toEqual(['', '', '']);
   });
 
   it('repaints when a kind is changed elsewhere', async () => {
     seed();
     install();
     await flush();
-    expect(pill('expo')).toBe('on');
-    seed({ waveOn: false });
+    expect(times('expo')).toBe('0m · 5m');
+    store.set(alarmClockConfigKeyFor(UNI), { alarmClockSchedule: '0m, 15m' });
     fireChange([alarmClockConfigKeyFor(UNI)]);
     await flush();
-    expect(pill('expo')).toBe('off');
+    expect(times('expo')).toBe('0m · 15m');
   });
 
   it('refresh() re-reads the newly selected universe', async () => {

@@ -202,7 +202,7 @@ describe('queue-as-state alarm clock', () => {
 });
 
 describe('queue-as-state alarm clock — expedition waves', () => {
-  const wcfg = { ...config, enabled: true, fsEnabled: false, schedule: '0m, 5m' };
+  const wcfg = { ...config, fsEnabled: false, schedule: '0m, 5m' };
   const RET = NOW + 5400;
   /** @param {number} at */
   const returns = (at) => [
@@ -211,10 +211,30 @@ describe('queue-as-state alarm clock — expedition waves', () => {
   ];
   const waveMsgs = () => server.filter((m) => m.title === `[${UNI}] Expeditions back`);
 
-  /** Run until the wave is committed (membership settled) on this device. */
+  /** The player taps "Set ntfy" on this device, then a few more scans run. */
   const settle = async (/** @type {number} */ at, /** @type {number} */ from) => {
-    for (const t of [from, from + 400, from + 800]) await run({ waveReturns: returns(at) }, t, wcfg);
+    await run({ waveReturns: returns(at), armAll: true }, from, wcfg);
+    for (const t of [from + 400, from + 800]) await run({ waveReturns: returns(at) }, t, wcfg);
   };
+
+  it('a wave nobody armed sets nothing, however long it settles — and is reported as armable', async () => {
+    let res;
+    for (const t of [NOW, NOW + 400, NOW + 800]) res = await run({ waveReturns: returns(RET) }, t, wcfg);
+    expect(waveMsgs()).toHaveLength(0);
+    expect(res?.armableWaves).toBe(1);
+  });
+
+  it('"Set ntfy" (armAll) queues the wave in the same pass and leaves nothing armable', async () => {
+    const res = await run({ waveReturns: returns(RET), armAll: true }, NOW, wcfg);
+    expect(waveMsgs().map((m) => m.time).sort()).toEqual([RET, RET + 300]);
+    expect(res.armableWaves).toBe(0);
+  });
+
+  it('the master switch off: armAll arms nothing and nothing is armable', async () => {
+    const res = await run({ waveReturns: returns(RET), armAll: true }, NOW, { ...wcfg, masterEnabled: false });
+    expect(waveMsgs()).toHaveLength(0);
+    expect(res.armableWaves).toBe(0);
+  });
 
   it('a second device adopts the queued wave (anchor within tolerance), no double schedule', async () => {
     await settle(RET, NOW);

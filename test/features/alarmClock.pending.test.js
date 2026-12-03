@@ -56,9 +56,22 @@ describe('applyWaveCmds', () => {
     expect(out.cancelled).toBe(true);
   });
 
-  it('resendWave lifts the tombstone', () => {
-    const [out] = applyWaveCmds([w('w1', true)], cmds([{ kind: 'resendWave', waveId: 'w1' }]));
-    expect(out.cancelled).toBe(false);
+  it('armWave sets the reminders: stamps armedAt, seals, and lifts a tombstone', () => {
+    const [out] = applyWaveCmds([w('w1', true)], cmds([{ kind: 'armWave', waveId: 'w1' }]), 1000);
+    expect(out.cancelled).toBeUndefined();
+    expect(out.armedAt).toBe(1000);
+    expect(out.committedAt).toBe(1000);
+  });
+
+  it('resendWave (a pre-"Set ntfy" queue entry) arms just like armWave', () => {
+    const [out] = applyWaveCmds([w('w1', true)], cmds([{ kind: 'resendWave', waveId: 'w1' }]), 1000);
+    expect(out.cancelled).toBeUndefined();
+    expect(out.armedAt).toBe(1000);
+  });
+
+  it('armAllWaves is not folded here (the sync applies it after the reconcile)', () => {
+    const out = applyWaveCmds([w('w1')], cmds([{ kind: 'armAllWaves' }]), 1000);
+    expect(out[0].armedAt).toBeUndefined();
   });
 
   it('leaves other waves untouched', () => {
@@ -84,7 +97,13 @@ describe('lastAdhocIntent / lastWaveIntent', () => {
       { kind: 'cancelWave', waveId: 'w1' },
       { kind: 'resendWave', waveId: 'w1' },
     ]);
-    expect(lastWaveIntent(list, 'w1')).toBe('resendWave');
+    expect(lastWaveIntent(list, 'w1')).toBe('armWave');
     expect(lastWaveIntent(list, 'w2')).toBeNull();
+  });
+
+  it('"Set ntfy" (armAllWaves) reads as an arm intent for every wave', () => {
+    const list = cmds([{ kind: 'cancelWave', waveId: 'w1' }, { kind: 'armAllWaves' }]);
+    expect(lastWaveIntent(list, 'w1')).toBe('armWave');
+    expect(lastWaveIntent(list, 'w2')).toBe('armWave');
   });
 });

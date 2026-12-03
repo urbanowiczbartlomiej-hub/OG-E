@@ -12,6 +12,7 @@ import {
   isPlanetShipless,
   isCycleStart,
   chooseExpeditionStartCp,
+  shouldOfferSetNtfy,
 } from '../../src/features/sendExpedition/pure.js';
 
 /**
@@ -108,5 +109,14 @@ describe('sendExpedition — chooseExpeditionStartCp (pure)', () => {
         fallbackCp: null,
       }),
     ).toBeNull();
+  });
+});
+
+describe('shouldOfferSetNtfy', () => {
+  it('offers only with alarm clock on, a phone channel and an armable wave', () => {
+    expect(shouldOfferSetNtfy({ masterEnabled: true, phone: true, armable: 2 })).toBe(true);
+    expect(shouldOfferSetNtfy({ masterEnabled: false, phone: true, armable: 2 })).toBe(false);
+    expect(shouldOfferSetNtfy({ masterEnabled: true, phone: false, armable: 2 })).toBe(false);
+    expect(shouldOfferSetNtfy({ masterEnabled: true, phone: true, armable: 0 })).toBe(false);
   });
 });
