@@ -184,6 +184,36 @@ Two properties are deliberate and worth keeping:
   probers says so rather than reading as "no scans". A filter the player cannot
   see the effect of is a filter that lies to them.
 
+## Foreign-delivery marker in the messages view — classification (GREEN)
+
+**Allowed** (`AGENTS.md` §0, display only). `features/foreignDeliveryMark.js`
+marks a type-33 "resources delivered by a foreign fleet" message whose sender
+id differs from the receiver id: a red edge on the row and a visible strip
+with the keyword *Foreign delivery*, the sender, both coordinates and the
+cargo. The decision is the pure `domain/foreignDelivery.js` over the message's
+own `rawMessageData` block, which the game already rendered into the page.
+
+Checked against each rule it could touch:
+
+- **§1.4 (notifications).** Not an alarm: no sound, no browser or desktop
+  notification, no badge outside the messages page, no push channel. The mark
+  exists only on a message the player has already opened the inbox to read,
+  the same standing as highlighting a row in a report the player is looking
+  at.
+- **§1.1–1.3 (automation, scheduling, polling).** No game action, no request,
+  no timer. It reacts only to messages the player's own navigation loaded; it
+  never opens, deletes, answers or returns anything. Reporting the sender or
+  sending the cargo back stays entirely the player's manual decision.
+- **§1.9 (private data).** Nothing is stored or sent anywhere; the data is
+  read from the DOM and painted next to itself.
+
+Its purpose is compliance: receiving resources from another player is against
+the game rules, so helping the player notice it and react is the opposite of
+an unfair advantage. What would change this verdict: auto-reporting the
+sender, a one-click "send it back" that pre-fills or dispatches a fleet
+(§1.5), or alerting outside the messages page when such a message arrives
+(§1.4).
+
 ## Colony roll model + lifeform-bonus read — classification (GREEN)
 
 The Big Colony Hunting histogram's roll model (`domain/planetRoll.js`,

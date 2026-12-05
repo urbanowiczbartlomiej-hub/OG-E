@@ -272,8 +272,14 @@ export const GAME = {
   /**
    * Hidden per-message metadata block on the messages page, carrying the
    * report's `data-raw-*` attributes. Read by `features/targetsIngest` (spy
-   * report ingestion) and `features/traderMenuHighlight` (the 6× trader
-   * auto-switch detector).
+   * report ingestion), `features/traderMenuHighlight` (the 6× trader
+   * auto-switch detector) and `features/foreignDeliveryMark`.
    */
   MESSAGES_RAW_DATA: '.rawMessageData',
+  /**
+   * One message's row in the messages list (the `.rawMessageData` block sits
+   * inside it). Read by `features/traderMenuHighlight` (dates the 6× message)
+   * and `features/foreignDeliveryMark` (the row it marks).
+   */
+  MESSAGES_ROW: '.msg',
 };

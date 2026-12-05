@@ -99,6 +99,7 @@ import { installArtifactShopWatcher } from './features/artifactShopWatcher.js';
 import { installAlarmClock } from './features/alarmClock/index.js';
 import { installApiContext } from './features/apiContext/index.js';
 import { installTargetsIngest } from './features/targetsIngest/index.js';
+import { installForeignDeliveryMark } from './features/foreignDeliveryMark.js';
 import { installAllianceClassIngest } from './features/allianceClassIngest/index.js';
 
 import { installSync } from './sync/scheduler.js';
@@ -290,6 +291,11 @@ const installDomFeatures = () => {
   // messages component fetches via fetch(), which observeXHR can't see. Top
   // frame only: the messages UI is the top-level page.
   if (window.top === window.self) safeInstall('targetsIngest', installTargetsIngest);
+  // Foreign-delivery marker — a type-33 "resources delivered by a foreign
+  // fleet" message from ANOTHER player gets a red edge + a "Foreign delivery"
+  // strip in the messages view (receiving resources from others breaks the
+  // game rules). Passive marking only; same DOM-read model as targetsIngest.
+  if (window.top === window.self) safeInstall('foreignDeliveryMark', installForeignDeliveryMark);
   // Alliance-CLASS harvester — reads the class token off each row of the in-game
   // ALLIANCE highscore (category=2), the only machine-readable source besides a
   // spy report (the XML API omits alliance class). Feeds the danger model's
