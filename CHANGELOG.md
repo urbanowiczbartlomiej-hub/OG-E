@@ -4,6 +4,16 @@ All notable changes to this project will be documented here. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 version numbers follow [Semantic Versioning](https://semver.org).
 
+## [1.79.1] — 2026-12-05
+
+### Fixed
+
+- **A recalled fleet-save now gets its Fleet reminder.** If you recalled a
+  fleet-save (for example an espionage to position 16) and closed or left the
+  tab, the FS mark could disappear when the fleet got home, with no FR on the
+  planet and no ntfy. Now the FR is set as soon as OG-E sees that the fleet is
+  home.
+
 ## [1.79.0] — 2026-12-05
 
 ### Added
