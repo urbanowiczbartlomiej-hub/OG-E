@@ -74,6 +74,7 @@ import { parseUniverseId } from '../../lib/universeId.js';
 import { writeFleetReminderRings } from '../../state/fleetReminderRings.js';
 import { readWaveArmStatus, writeWaveArmStatus } from '../../state/waveArmStatus.js';
 import { debounce } from '../../lib/debounce.js';
+import { serverNow } from '../../lib/serverClock.js';
 import { logger } from '../../lib/logger.js';
 import { safeLS, chromeStore } from '../../lib/storage.js';
 import { GAME } from '../../lib/gameDom.js';
@@ -489,7 +490,12 @@ export const installAlarmClockProducer = (opts = {}) => {
         cancelledById: fsCancelById,
         minFlightOkIds,
       });
-      armLandings(detectFsLandings(localPrev, fleetSaveCandidates, now));
+      // Judged on the SERVER clock: `arrivalAt` is a server epoch, and OGame
+      // drops the row when ITS clock reaches it. On the OS clock a lagging PC
+      // would see a landed one-way save vanish "before" its arrival and lose it.
+      armLandings(detectFsLandings(
+        localPrev, fleetSaveCandidates, Math.floor(serverNow() / 1000),
+      ));
     }
     // `fsOn` gates the published set so a disabled FS leaves no stale markers.
     writeFleetSaveEntries(localFs);

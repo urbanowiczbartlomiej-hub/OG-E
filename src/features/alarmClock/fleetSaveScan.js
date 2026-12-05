@@ -195,11 +195,16 @@ export const extractFleetSaveCandidates = (root = document) => {
     const arrivalAttr = row.getAttribute('data-arrival-time');
     const arrivalAt = arrivalAttr ? Number.parseInt(arrivalAttr, 10) : NaN;
     const shipCount = shipCountOf(row);
+    // The FLEET id (shared by a fleet's outbound + return rows) — lets landing
+    // detection tell "this leg's fleet is home" from "its row was replaced".
+    const fleetId = row.getAttribute('data-fleet-id') || '';
     if (id && Number.isFinite(arrivalAt) && Number.isFinite(shipCount)) {
       out.push({
         id, arrivalAt, shipCount,
         label: fleetSaveLabelFor(row),
         landingKey: landingBodyKeyOf(row),
+        isReturn,
+        ...(fleetId ? { fleetId } : {}),
         ...fleetRowMeta(row),
       });
     }

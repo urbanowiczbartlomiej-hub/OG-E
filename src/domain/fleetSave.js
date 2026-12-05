@@ -103,6 +103,12 @@ export const shipCountFromText = (text) => {
  * @property {string} [landingKey]  Landing body identity (`g:s:p:type`) — where
  *   the leg lands (origin on a return, dest outbound). Feeds the landed-FS
  *   tracker so a vanished save can be flagged on the right body.
+ * @property {boolean} [isReturn]  A RETURN leg (`data-return-flight`). A return
+ *   cannot be recalled, so when its row vanishes the fleet is home, whatever
+ *   the stored arrival says (see {@link detectFsLandings}).
+ * @property {string} [fleetId]  `data-fleet-id`: the FLEET, shared by its
+ *   outbound and return rows. A vanished leg whose fleet still has a live row
+ *   has not landed.
  */
 
 /**
@@ -124,6 +130,8 @@ export const shipCountFromText = (text) => {
  * @property {string} [targetName]  Mission-target body name (push `{targetName}`).
  * @property {string} [landingKey]  Landing body identity (`g:s:p:type`) — where
  *   the fleet lands; carried so the landed-FS tracker knows which body to flag.
+ * @property {boolean} [isReturn]  See {@link FleetSaveCandidate}.
+ * @property {string} [fleetId]    See {@link FleetSaveCandidate}.
  */
 
 /**
@@ -303,6 +311,8 @@ export const reconcileFleetSaves = (
       target: c.target ?? '',
       targetName: c.targetName ?? '',
       landingKey: c.landingKey ?? locked?.landingKey ?? '',
+      ...(c.isReturn !== undefined ? { isReturn: c.isReturn } : {}),
+      ...(c.fleetId ? { fleetId: c.fleetId } : {}),
       offsetsSec: eff,
       fireAts: eff.map((o) => c.arrivalAt + o),
     });
@@ -423,7 +433,9 @@ export const GUARDIAN_INTERVAL_SEC = 20 * 60;
 /**
  * Detect fleet-saves that just LANDED this scan: a previously-known FS
  * ({@link FleetSaveAlarmClock}) that is ABSENT from the current candidates and
- * whose `arrivalAt <= now`. Keyed by body — one (latest) landing per body.
+ * whose `arrivalAt <= now` — or, for a RETURN leg, absent at all (a return
+ * can't be recalled; see the inline note), landed at `min(arrivalAt, now)`.
+ * Keyed by body — one (latest) landing per body.
  * Pure; the caller injects `now`.
  *
  * This is a DETECTOR only. The durable "fleet sitting exposed" state these
@@ -441,14 +453,26 @@ export const GUARDIAN_INTERVAL_SEC = 20 * 60;
  */
 export const detectFsLandings = (prevFs, candidates, now) => {
   const liveIds = new Set(candidates.map((c) => c.id));
+  const liveFleets = new Set(candidates.map((c) => c.fleetId).filter(Boolean));
   /** @type {Map<string, LandedFleetSave>} */
   const byBody = new Map();
   for (const fs of prevFs) {
     if (!fs.landingKey || liveIds.has(fs.id)) continue;
-    if (!Number.isFinite(fs.arrivalAt) || fs.arrivalAt > now) continue;
+    if (!Number.isFinite(fs.arrivalAt)) continue;
+    // Its fleet still has a live row → the leg was replaced (a one-way recall
+    // creates a new return row for the same fleet), not landed.
+    if (fs.fleetId && liveFleets.has(fs.fleetId)) continue;
+    // A vanished leg whose STORED arrival is still ahead: an outbound one-way
+    // leg was recalled (no landing at the target). But a RETURN leg cannot be
+    // recalled — its row vanishing means the fleet is home. Its stored arrival
+    // is simply stale: a recall moved the return EARLIER while OG-E was not
+    // looking (tab closed / hidden right after "Zawróć"), or the OS clock lags
+    // the server's. The fleet landed no later than now.
+    if (fs.arrivalAt > now && !fs.isReturn) continue;
+    const landedAt = Math.min(fs.arrivalAt, now);
     const cur = byBody.get(fs.landingKey);
-    if (!cur || fs.arrivalAt > cur.landedAt) {
-      byBody.set(fs.landingKey, { bodyKey: fs.landingKey, landedAt: fs.arrivalAt });
+    if (!cur || landedAt > cur.landedAt) {
+      byBody.set(fs.landingKey, { bodyKey: fs.landingKey, landedAt });
     }
   }
   return [...byBody.values()];
