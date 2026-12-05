@@ -324,4 +324,19 @@ describe('detectFsLandings', () => {
       { bodyKey: '4:5:6:3', landedAt: 1200 },
     ]);
   });
+
+  it('a vanished RETURN leg landed even if its stored arrival is ahead (recall seen late)', () => {
+    expect(detectFsLandings([prev('r', { arrivalAt: 5000, isReturn: true })], [], 2000)).toEqual([
+      { bodyKey: '1:2:3:1', landedAt: 2000 },
+    ]);
+  });
+
+  it('a vanished leg whose fleet still has a live row has not landed', () => {
+    const out = detectFsLandings(
+      [prev('out', { fleetId: 'f1', isReturn: false })],
+      [cand({ id: 'ret', fleetId: 'f1', isReturn: true })],
+      2000,
+    );
+    expect(out).toEqual([]);
+  });
 });

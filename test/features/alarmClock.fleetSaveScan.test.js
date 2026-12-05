@@ -112,6 +112,7 @@ describe('extractFleetSaveCandidates', () => {
         // Landing body key (g:s:p:type) — outbound leg lands at the dest planet.
         // Byte-identical to badges/pure.js::bodyKey so the landed-FS flag aligns.
         landingKey: '4:478:14:1',
+        isReturn: false,
         origin: '[7:281:15]', originName: 'P1', target: '[4:478:14]', targetName: 'Deep space',
       },
     ]);
