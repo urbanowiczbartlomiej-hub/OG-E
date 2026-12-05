@@ -1080,3 +1080,27 @@ cargo page). Read from AGR 13.2.0's own code:
   hang to anything waiting for "continue" to enable.
 - AGR's Polish labels for both "most" buttons read "select all" / "load all" —
   a translation slip, not a behaviour.
+
+## Resource delivery by another player's fleet — message type 33
+
+When a fleet of **another** player completes a Transport to one of your
+bodies, the server files a message of type **33** (PL: "dostawa surowców przez
+obcą flotę", sent by "Perymetr Obrony"; the title and sender are localised, the
+type is not). Your own transports between your own bodies do not produce it.
+Receiving resources from another player is what the game rules restrict as
+"pushing", above all from a weaker player, so this is the message a player
+must not miss.
+
+Its `rawMessageData` carries everything without parsing the visible text:
+
+- `data-raw-sourceplayerid` / `data-raw-sourceplayername` and
+  `data-raw-targetplayerid` / `data-raw-targetplayername`: who sent it and who
+  received it. The target id is your own player id.
+- `data-raw-sourceplanetcoordinates` / `data-raw-targetplanetcoordinates`,
+  with `…planettype` (`1` planet, `3` moon), `…planetid` and `…planetname`
+  for both ends.
+- `data-raw-cargo`: JSON `{metal, crystal, deuterium, food}`, the amounts
+  delivered.
+- `data-raw-resourcesbefore`: the same JSON shape, the target body's stock
+  just **before** the delivery landed.
+- `data-raw-timestamp` (epoch seconds) and `data-raw-date` (ISO, UTC).
