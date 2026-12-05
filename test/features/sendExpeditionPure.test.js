@@ -13,6 +13,7 @@ import {
   isCycleStart,
   chooseExpeditionStartCp,
   shouldOfferSetNtfy,
+  countUnseenExpeditions,
 } from '../../src/features/sendExpedition/pure.js';
 
 /**
@@ -120,5 +121,13 @@ describe('shouldOfferSetNtfy', () => {
     expect(shouldOfferSetNtfy({ masterEnabled: true, phone: true, armable: 0, unseen: 0 })).toBe(false);
     // An expedition sent after the last sync: offer before that sync lands.
     expect(shouldOfferSetNtfy({ masterEnabled: true, phone: true, armable: 0, unseen: 1 })).toBe(true);
+  });
+});
+
+describe('countUnseenExpeditions', () => {
+  it('counts page rows the last sync did not see', () => {
+    expect(countUnseenExpeditions(['eventRow-1', 'eventRow-2'], ['eventRow-1'])).toBe(1);
+    expect(countUnseenExpeditions(['eventRow-1'], ['eventRow-1', 'eventRow-9'])).toBe(0);
+    expect(countUnseenExpeditions([], [])).toBe(0);
   });
 });
