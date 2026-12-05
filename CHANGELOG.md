@@ -4,6 +4,24 @@ All notable changes to this project will be documented here. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 version numbers follow [Semantic Versioning](https://semver.org).
 
+## [1.79.0] — 2026-12-05
+
+### Added
+
+- **Resource deliveries from other players stand out in your messages.** When
+  another player's fleet delivers resources to one of your bodies, the message
+  gets a red edge and a **Foreign delivery** strip with the sender, both
+  coordinates and the amounts. Accepting resources from other players is
+  restricted by the game rules, so it no longer gets lost among hundreds of
+  messages. Your own transports are not marked.
+
+### Changed
+
+- **"Set ntfy" right after the last expedition.** Once the last free slot is
+  used, the expedition button switches to **Set ntfy** as soon as the page
+  reloads. You no longer see "All sent" first, or have to tap "Prepare" to
+  get there.
+
 ## [1.78.0] — 2026-12-03
 
 ### Changed
