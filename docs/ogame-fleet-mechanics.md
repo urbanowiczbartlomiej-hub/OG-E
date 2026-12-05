@@ -367,7 +367,16 @@ recalled. On recall the fleet reverses and flies home; the new home-arrival is
   (a new id). The fleet is now a return flight heading home.
 
 So a return row is the norm for *every* two-way mission from the start; recall is
-just an *extra* way a one-way mission acquires one. (Identity matters: a
+just an *extra* way a one-way mission acquires one.
+
+**A return leg itself cannot be recalled.** So when a return row leaves the event
+list, the fleet is home, whatever arrival time an observer stored earlier. The
+trap: a recall moves the return arrival EARLIER (e.g. an espionage to 16 recalled
+after an hour comes home after another hour, not at the original return time).
+An observer that missed the recall still holds the old, later time, so "the row
+vanished before its arrival" reads like a recall, when it was really a landing.
+Only an OUTBOUND row vanishing early means a recall, and even then the fleet's
+`data-fleet-id` usually lives on in a return row. (Identity matters: a
 two-way recall keeps the row id — any lock/marker tied to it survives, only the
 time refreshes; a one-way recall is a brand-new id.)
 
