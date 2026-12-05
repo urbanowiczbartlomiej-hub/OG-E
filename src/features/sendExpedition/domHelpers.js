@@ -121,9 +121,7 @@ export const getActivePlanetCoords = () => {
  * @returns {number}
  */
 export const countActiveExpeditions = (originCoords) => {
-  const rows = document.querySelectorAll(
-    '#eventContent tr.eventFleet[data-mission-type="15"][data-return-flight="true"]',
-  );
+  const rows = document.querySelectorAll(GAME.EXPEDITION_RETURN_ROWS);
   if (originCoords === null) return rows.length;
   let count = 0;
   for (const row of rows) {
@@ -132,6 +130,16 @@ export const countActiveExpeditions = (originCoords) => {
   }
   return count;
 };
+
+/**
+ * The `eventRow-<n>` ids of every expedition return leg on the page now —
+ * one per expedition in flight. Compared with what the last alarm-clock sync
+ * saw to tell a just-sent expedition apart.
+ *
+ * @returns {string[]}
+ */
+export const readExpeditionReturnIds = () =>
+  [...document.querySelectorAll(GAME.EXPEDITION_RETURN_ROWS)].map((r) => r.id).filter(Boolean);
 
 /**
  * Read the `cp` id of the body the current page belongs to — the planet row's

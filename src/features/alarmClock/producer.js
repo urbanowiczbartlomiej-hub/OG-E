@@ -94,8 +94,7 @@ import { addGuardianAck, guardianAckedLandings } from './guardianDismiss.js';
  * (`return-flight="true"`). One such row exists per in-flight
  * expedition, carrying the home-return epoch in `data-arrival-time`.
  */
-const RETURN_ROW_SELECTOR =
-  '#eventContent tr.eventFleet[data-mission-type="15"][data-return-flight="true"]';
+const RETURN_ROW_SELECTOR = GAME.EXPEDITION_RETURN_ROWS;
 
 /**
  * Debounce window for the sync runner. Long enough to coalesce a burst
@@ -536,6 +535,7 @@ export const installAlarmClockProducer = (opts = {}) => {
           phone: config.masterEnabled !== false,
           error: res.failedKinds?.wave ?? '',
           at: now,
+          seenIds: returns.map((r) => r.id),
         });
         document.dispatchEvent(new CustomEvent(ALARM_CLOCK_SYNCED_EVENT));
         lastSig = sig;
@@ -562,7 +562,7 @@ export const installAlarmClockProducer = (opts = {}) => {
           // No channel to the phone at all — the button must say so, not
           // promise a ring that cannot come.
           writeFleetReminderRings({ phone: false, rings: {} });
-          writeWaveArmStatus({ armable: 0, phone: false, error: '', at: now });
+          writeWaveArmStatus({ armable: 0, phone: false, error: '', at: now, seenIds: returns.map((r) => r.id) });
           document.dispatchEvent(new CustomEvent(ALARM_CLOCK_SYNCED_EVENT));
         }
         if (res.reason !== 'no-ntfy-token') {

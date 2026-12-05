@@ -23,6 +23,10 @@ export const WAVE_ARM_STATUS_KEY = 'oge-wave-arm-status';
  * @property {string} error    Why the last "Set ntfy" round failed; empty
  *   when it did not (or none ran).
  * @property {number} at       Epoch SECONDS of the write.
+ * @property {string[]} seenIds  The expedition return rows (`eventRow-<n>`)
+ *   that sync saw. A row on the page that is NOT here was sent after it — the
+ *   status does not cover that expedition yet, so the button can offer
+ *   "Set ntfy" at once instead of waiting a sync round.
  */
 
 /** @returns {WaveArmStatus} */
@@ -33,6 +37,7 @@ export const readWaveArmStatus = () => {
     phone: v ? v.phone === true : false,
     error: v && typeof v.error === 'string' ? v.error : '',
     at: v && Number.isFinite(v.at) ? v.at : 0,
+    seenIds: v && Array.isArray(v.seenIds) ? v.seenIds.filter((/** @type {unknown} */ x) => typeof x === 'string') : [],
   };
 };
 

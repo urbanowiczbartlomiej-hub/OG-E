@@ -134,6 +134,7 @@ import {
   NTFY_SET_LABEL,
   SET_NTFY_WAIT_MS,
   shouldOfferSetNtfy,
+  countUnseenExpeditions,
   BG_IDLE,
   BG_MAX,
   BG_ERROR,
@@ -156,11 +157,12 @@ import {
   isCpExpSkipped,
   isActiveBodyExpSkipped,
   countActiveExpeditions,
+  readExpeditionReturnIds,
   findPlanetWithExpSlot,
 } from './domHelpers.js';
 import { readExpStartCp, writeExpStartCp } from '../../state/expStartPlanet.js';
 import { readWaveArmStatus } from '../../state/waveArmStatus.js';
-import { ARM_WAVES_EVENT, ALARM_CLOCK_SYNCED_EVENT } from '../../lib/ogeEvents.js';
+import { ARM_WAVES_EVENT, ALARM_CLOCK_SYNCED_EVENT, EVENT_BOX_LOADED_EVENT } from '../../lib/ogeEvents.js';
 
 // ── Module-level snapshot of `window.fleetDispatcher` ────────────────
 
@@ -173,7 +175,15 @@ import { ARM_WAVES_EVENT, ALARM_CLOCK_SYNCED_EVENT } from '../../lib/ogeEvents.j
  * the post-send auto-redirect when the send we're about to issue tips us
  * over the cap. Bootstrap + bridge wiring live in the shared cache.
  */
-const fdCache = createFleetDispatcherCache();
+/**
+ * Called after each fresh snapshot lands. The install wires it to the
+ * "Set ntfy" check: after the last send the game reloads fleetdispatch and
+ * the snapshot (the only source of the expedition cap) arrives AFTER the
+ * button mounted, so without this re-check the player had to tap "Prepare"
+ * once just to learn every slot is used.
+ */
+let onFdUpdate = () => {};
+const fdCache = createFleetDispatcherCache({ onUpdate: () => onFdUpdate() });
 
 // ── Install / dispose ────────────────────────────────────────────────
 
@@ -349,7 +359,22 @@ export const installSendExpedition = () => {
       masterEnabled: settingsStore.get().alarmClockMasterEnabled,
       phone: st.phone,
       armable: st.armable,
+      unseen: unseenExpeditions(st),
     });
+  };
+
+  /**
+   * Expeditions on the page that the last sync did not see (sent after it).
+   *
+   * @param {import('../../state/waveArmStatus.js').WaveArmStatus} st
+   * @returns {number}
+   */
+  const unseenExpeditions = (st) => countUnseenExpeditions(readExpeditionReturnIds(), st.seenIds);
+
+  /** Every slot used and the reminders still to set → offer at once. */
+  const offerSetNtfyIfCapped = () => {
+    if (busy || setNtfyMode || !controller) return;
+    if (isGlobalExpeditionCapReached(fdCache.get()) && canOfferSetNtfy()) enterSetNtfy();
   };
 
   const clearSetNtfyTimer = () => {
@@ -409,7 +434,7 @@ export const installSendExpedition = () => {
         enterSetNtfy();
         controller?.setError(true);
         btn.title = `Could not set the reminders: ${st.error}. Tap to try again.`;
-      } else if (st.armable === 0) {
+      } else if (st.armable === 0 && unseenExpeditions(st) === 0) {
         leaveSetNtfy();
         btn.title = '';
         paintCapLabel(/** @type {HTMLButtonElement} */ (btn), NTFY_SET_LABEL, BG_IDLE);
@@ -425,11 +450,13 @@ export const installSendExpedition = () => {
     }
     // Every slot already used right after the last send's reload → offer at
     // once, so the player need not first tap into "All sent".
-    if (!setNtfyMode && isGlobalExpeditionCapReached(fdCache.get()) && canOfferSetNtfy()) {
-      enterSetNtfy();
-    }
+    offerSetNtfyIfCapped();
   };
   document.addEventListener(ALARM_CLOCK_SYNCED_EVENT, onAlarmClockSynced);
+  // The event list (re)loaded — after the last send's reload this is the
+  // moment the new expedition appears; offer before any sync has run.
+  document.addEventListener(EVENT_BOX_LOADED_EVENT, offerSetNtfyIfCapped);
+  onFdUpdate = offerSetNtfyIfCapped;
 
   /**
    * Error label (rose) painted when a Phase 2 dispatch can't proceed because
@@ -905,9 +932,9 @@ export const installSendExpedition = () => {
         hasAgoRoutine7: document.getElementById('ago_routine_7') !== null,
       }),
     );
-    // A reload with an unchanged event list runs no sync (so no synced event):
-    // offer "Set ntfy" from the last recorded status right away.
-    if (isGlobalExpeditionCapReached(fdCache.get()) && canOfferSetNtfy()) enterSetNtfy();
+    // Offer "Set ntfy" from the last recorded status (plus any expedition sent
+    // since it) right away — a reload with an unchanged event list runs no sync.
+    offerSetNtfyIfCapped();
   };
 
   /**
@@ -955,6 +982,8 @@ export const installSendExpedition = () => {
       unsubSettings();
       fdCache.detach();
       document.removeEventListener(ALARM_CLOCK_SYNCED_EVENT, onAlarmClockSynced);
+      document.removeEventListener(EVENT_BOX_LOADED_EVENT, offerSetNtfyIfCapped);
+      onFdUpdate = () => {};
       leaveSetNtfy();
       skipForTest = () => {};
       installed = null;

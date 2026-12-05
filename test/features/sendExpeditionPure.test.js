@@ -114,9 +114,11 @@ describe('sendExpedition — chooseExpeditionStartCp (pure)', () => {
 
 describe('shouldOfferSetNtfy', () => {
   it('offers only with alarm clock on, a phone channel and an armable wave', () => {
-    expect(shouldOfferSetNtfy({ masterEnabled: true, phone: true, armable: 2 })).toBe(true);
-    expect(shouldOfferSetNtfy({ masterEnabled: false, phone: true, armable: 2 })).toBe(false);
-    expect(shouldOfferSetNtfy({ masterEnabled: true, phone: false, armable: 2 })).toBe(false);
-    expect(shouldOfferSetNtfy({ masterEnabled: true, phone: true, armable: 0 })).toBe(false);
+    expect(shouldOfferSetNtfy({ masterEnabled: true, phone: true, armable: 2, unseen: 0 })).toBe(true);
+    expect(shouldOfferSetNtfy({ masterEnabled: false, phone: true, armable: 2, unseen: 0 })).toBe(false);
+    expect(shouldOfferSetNtfy({ masterEnabled: true, phone: false, armable: 2, unseen: 0 })).toBe(false);
+    expect(shouldOfferSetNtfy({ masterEnabled: true, phone: true, armable: 0, unseen: 0 })).toBe(false);
+    // An expedition sent after the last sync: offer before that sync lands.
+    expect(shouldOfferSetNtfy({ masterEnabled: true, phone: true, armable: 0, unseen: 1 })).toBe(true);
   });
 });

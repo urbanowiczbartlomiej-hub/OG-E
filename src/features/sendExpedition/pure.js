@@ -96,12 +96,32 @@ export const SET_NTFY_WAIT_MS = 20_000;
 
 /**
  * Pure: offer "Set ntfy"? Alarm clock can reach the phone and at least one
- * wave in flight still has no reminders.
+ * wave in flight still has no reminders — or an expedition was sent after the
+ * last sync (`unseen`), so its wave is not even known yet. Offering on
+ * `unseen` is what lets the button switch straight from the last send to
+ * "Set ntfy" instead of first showing "All sent" until a sync lands; if the
+ * new expedition only joined a wave that is already set, the next sync
+ * withdraws the offer (and a tap meanwhile just answers "Ntfy set").
  *
- * @param {{ masterEnabled: boolean, phone: boolean, armable: number }} s
+ * @param {{ masterEnabled: boolean, phone: boolean, armable: number, unseen: number }} s
  * @returns {boolean}
  */
-export const shouldOfferSetNtfy = (s) => s.masterEnabled && s.phone && s.armable > 0;
+export const shouldOfferSetNtfy = (s) =>
+  s.masterEnabled && s.phone && (s.armable > 0 || s.unseen > 0);
+
+/**
+ * How many of the expeditions now on the page the last alarm-clock sync did
+ * not see — i.e. were sent after it. Their wave cannot be armed yet in that
+ * status, which is why it still says nothing is armable.
+ *
+ * @param {readonly string[]} pageIds  Return-row ids on the page now.
+ * @param {readonly string[]} seenIds  Return-row ids the last sync saw.
+ * @returns {number}
+ */
+export const countUnseenExpeditions = (pageIds, seenIds) => {
+  const seen = new Set(seenIds);
+  return pageIds.filter((id) => !seen.has(id)).length;
+};
 
 /**
  * Transient copy when every GENERAL fleet slot is in use (T11) — distinct

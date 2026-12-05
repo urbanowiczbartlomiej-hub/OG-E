@@ -115,6 +115,9 @@ export const GAME = {
   EVENT_CONTENT: '#eventContent',
   /** One fleet movement row, keyed by its `eventRow-<n>` id. */
   EVENT_FLEET_ROWS: '#eventContent tr.eventFleet[id^="eventRow-"]',
+  /** An expedition's (mission 15) return leg — one row per expedition in flight. */
+  EXPEDITION_RETURN_ROWS:
+    '#eventContent tr.eventFleet[data-mission-type="15"][data-return-flight="true"]',
   /** Origin-coordinate cell, present on most fleet rows. */
   COORDS_ORIGIN: '.coordsOrigin',
 
