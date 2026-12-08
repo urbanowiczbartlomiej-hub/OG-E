@@ -18,6 +18,7 @@
 // storage reads here. Mirrors the cards.js / targets.js decomposition.
 
 import { watchChip } from './chips.js';
+import { moonIcon } from './moonIcon.js';
 
 /** Tier → the honest claim keyword (mirrors the FAB's renderSpy wording). */
 const TIER_CLAIM = {
@@ -122,7 +123,8 @@ export function renderPatrolCard({
     const href = linkBase
       ? `${linkBase}/game/index.php?page=ingame&component=galaxy&galaxy=${parts[0]}&system=${parts[1]}&position=${parts[2]}`
       : '';
-    const coordEl = /** @type {HTMLElement} */ (mk(href ? 'a' : 'span', 'color:#f0c89a;text-decoration:none;', `🌙 ${sig.coord}`));
+    const coordEl = /** @type {HTMLElement} */ (mk(href ? 'a' : 'span', 'color:#f0c89a;text-decoration:none;', ` ${sig.coord}`));
+    coordEl.prepend(moonIcon(14));
     if (href) {
       const a = /** @type {HTMLAnchorElement} */ (coordEl);
       a.href = href;

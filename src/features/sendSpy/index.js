@@ -80,6 +80,7 @@ import { SHIP_ESPIONAGE_PROBE, TARGET_PLANET, TARGET_MOON, MISSION_ESPIONAGE } f
 import { OWNER_SPY } from '../../domain/fleetOwnership.js';
 import { ingameComponentUrl } from '../../domain/ogameUrl.js';
 import { clock } from '../../lib/clock.js';
+import { MOON_ICON_URL } from '../../lib/gameDom.js';
 import { parseUniverseId } from '../../lib/universeId.js';
 import { readSpySentMap, markSpySent } from '../../lib/spySentSession.js';
 import { readCurrentBody } from '../shared/currentBody.js';
@@ -210,13 +211,16 @@ const markSent = (t) => {
 };
 
 /**
- * Coords label for the armed "Send!" confirmation — includes a 🌙 for a moon
- * so the deliberate second tap shows exactly which body is about to be probed.
+ * Coords label for the armed "Send!" confirmation. A moon target also gets the
+ * game's moon picture after it (`subMoon` on the paint), so the deliberate
+ * second tap shows exactly which body is about to be probed.
  * @param {SpyTarget} t
  * @returns {string}
  */
-const coordsLabel = (t) =>
-  `[${t.galaxy}:${t.system}:${t.position}]${t.bodyType === 3 ? ' 🌙' : ''}`;
+const coordsLabel = (t) => `[${t.galaxy}:${t.system}:${t.position}]`;
+
+/** The game's moon picture as a button-label icon (one-cell "sprite"). */
+const MOON_LABEL_ICON = { src: MOON_ICON_URL, cols: 1, rows: 1, x: 0, y: 0, aspect: 1 };
 
 // ─── env capture (the one impure read of the derive pipeline) ───────────────
 
@@ -627,7 +631,12 @@ const probePreflight = () => {
 const paintZone = (p) => {
   if (!controller) return;
   if (p.subtext || p.hint) {
-    controller.paintLines('send', labelLines({ main: p.text, sub: p.subtext, hint: p.hint }));
+    controller.paintLines('send', labelLines({
+      main: p.text,
+      sub: p.subtext,
+      hint: p.hint,
+      subIcon: p.subMoon ? MOON_LABEL_ICON : undefined,
+    }));
   } else {
     controller.setText('send', p.text);
   }
@@ -653,7 +662,7 @@ const refresh = () => {
   if (busy) return;
   if (controller && spyReady && spyTarget && courierStep() === 'fleet2') {
     showingLoading = false;
-    paintZone({ text: 'Send', subtext: coordsLabel(spyTarget), bg: BG_SPY_READY });
+    paintZone({ text: 'Send', subtext: coordsLabel(spyTarget), subMoon: spyTarget.bodyType === 3, bg: BG_SPY_READY });
     return;
   }
   // Hold a dim "loading…" state until the apiContext handoff lands AND the
@@ -892,7 +901,7 @@ const onSpyClick = async () => {
     }
     spyReady = true;
     spyTarget = target;
-    paintZone({ text: 'Send', subtext: coordsLabel(target), bg: BG_SPY_READY });
+    paintZone({ text: 'Send', subtext: coordsLabel(target), subMoon: target.bodyType === 3, bg: BG_SPY_READY });
     return;
   }
 
@@ -909,7 +918,7 @@ const onSpyClick = async () => {
   }
   spyReady = true;
   spyTarget = target;
-  paintZone({ text: 'Send', subtext: coordsLabel(target), bg: BG_SPY_READY });
+  paintZone({ text: 'Send', subtext: coordsLabel(target), subMoon: target.bodyType === 3, bg: BG_SPY_READY });
 };
 
 // ─── lifecycle ────────────────────────────────────────────────────────────

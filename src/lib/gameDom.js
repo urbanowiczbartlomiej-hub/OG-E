@@ -54,7 +54,8 @@ export const ACTIVE_MOON_CLASS = 'hightlightMoon';
 /**
  * The game's own moon picture (30×30 GIF with a TRANSPARENT background) on the
  * game's CDN — OG-E's marker for "this body is a moon" (the Daily Run button
- * caption, the dashboard's Daily Run chips). Deliberately not the fleet form's
+ * caption, the Spy button's target line, the dashboard's chips, dossier and
+ * patrol rows). Deliberately not the fleet form's
  * planet/moon sprite sheet: that one is opaque (each icon sits on a near-black
  * square). Planets get no icon — the name already says which body it is.
  */

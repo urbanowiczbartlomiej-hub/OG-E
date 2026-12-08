@@ -66,7 +66,9 @@ export const BG_SPY_STRIKE = '#d1571f';
  *   A body to scan: coords + owner id, the body type (1 planet / 3 moon — the
  *   FAB targets the right one), and the owner's resolved display name (for the
  *   button label; absent until the apiContext players map has it).
- * @typedef {import('../sendColony/pure.js').Paint} Paint
+ * @typedef {import('../sendColony/pure.js').Paint & { subMoon?: boolean }} Paint
+ *   `subMoon`: the subtext names a moon — the orchestrator draws the game's
+ *   moon picture after it.
  */
 
 /**
@@ -503,16 +505,19 @@ export function renderSpy(ctx, preflight) {
   // Line 2 is WHO we're about to scan (the player), not the raw coords — the
   // user reads the target by name; the coords still show on the armed "Send!"
   // confirmation (painted by the orchestrator). Falls back to coords when the
-  // name isn't resolved yet. A 🌙 marks a moon body.
-  const who = (c.name || `[${c.galaxy}:${c.system}:${c.position}]`) + (c.bodyType === 3 ? ' 🌙' : '');
+  // name isn't resolved yet. A moon body gets the game's moon picture after
+  // it (`subMoon`, drawn by the orchestrator).
+  const who = c.name || `[${c.galaxy}:${c.system}:${c.position}]`;
+  const subMoon = c.bodyType === 3;
   if (preflight && preflight.have < preflight.need) {
     // Not enough probes on THIS planet for the armed order — say so up front.
     if (preflight.have <= 0) {
-      return { text: 'No probes', subtext: who, bg: BG_SPY_ERROR };
+      return { text: 'No probes', subtext: who, subMoon, bg: BG_SPY_ERROR };
     }
     return {
       text: ctx.strike ? 'Strike' : 'Spy',
       subtext: who,
+      subMoon,
       hint: `${preflight.have}/${preflight.need} probes`,
       bg: ctx.strike ? BG_SPY_STRIKE : BG_SPY_IDLE,
       pulse: true,
@@ -532,6 +537,7 @@ export function renderSpy(ctx, preflight) {
     return {
       text: 'Strike',
       subtext: `🎯 ${who}`,
+      subMoon,
       hint: `${claim} · spy to confirm`,
       bg: BG_SPY_STRIKE,
       pulse: true,
@@ -544,6 +550,7 @@ export function renderSpy(ctx, preflight) {
   return {
     text: 'Spy',
     subtext: who,
+    subMoon,
     hint: ctx.probeHint === 'hub' ? 'hub window'
       : ctx.probeHint === 'rate' ? 'measure rate'
         : `${ctx.remaining} left`,

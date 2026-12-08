@@ -28,6 +28,7 @@ import {
   collectLocalDays, weeklyProfiles, detectRotation, weekendPattern, circDistHour, WEEKDAYS_MON_FRI,
 } from '../../domain/shiftPattern.js';
 import { compact } from './format.js';
+import { moonIcon } from './moonIcon.js';
 import { estimateCombatShare } from '../../domain/threatModel.js';
 import { pointsToResources } from '../../domain/unitCosts.js';
 
@@ -337,7 +338,7 @@ function civilBlock(civ, profile) {
 }
 
 /**
- * The at-a-glance coverage line — "🪐 17/17 · 🌙 12/17 · to scan: 5 moons":
+ * The at-a-glance coverage line — "planets 17/17 · [moon] 12/17 · to scan: 5 moons":
  * one count per body kind (planets / moons — a moon is a SEPARATE spiable
  * body, hidden fleet parks there), green when complete, amber while short,
  * with a plain-words tail saying exactly what's left. Rendered on the dossier
@@ -363,8 +364,8 @@ function coverageLine(planets, reports, moons) {
     + 'display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;';
 
   /**
-   * One "🪐 17/17" count — green complete / amber short.
-   * @param {string} glyph
+   * One "planets 17/17" count — green complete / amber short.
+   * @param {string | Node} glyph  A keyword or an icon node.
    * @param {number} done
    * @param {number} total
    * @param {string} tip
@@ -374,7 +375,8 @@ function coverageLine(planets, reports, moons) {
     const s = document.createElement('span');
     s.title = tip;
     s.style.whiteSpace = 'nowrap';
-    s.appendChild(document.createTextNode(`${glyph} `));
+    if (typeof glyph === 'string') s.appendChild(document.createTextNode(`${glyph} `));
+    else s.append(glyph, ' ');
     const b = document.createElement('b');
     b.textContent = `${done}/${total}`;
     b.style.cssText = `color:${total > 0 && done >= total ? '#7fd6a8' : '#e0b45f'};`
@@ -382,10 +384,10 @@ function coverageLine(planets, reports, moons) {
     s.appendChild(b);
     return s;
   };
-  head.appendChild(covPart('🪐', spied, planets.length,
+  head.appendChild(covPart('planets', spied, planets.length,
     'Planets you hold a spy report for / planets this player owns (universe snapshot)'));
   if (moonsTotal > 0) {
-    head.appendChild(covPart('🌙', moonsSpied, moonsTotal,
+    head.appendChild(covPart(moonIcon(13), moonsSpied, moonsTotal,
       'Moons you hold a spy report for / moons this player owns — a moon is a '
       + 'separate spiable body, and fleet often hides there'));
   }
@@ -409,8 +411,8 @@ function coverageLine(planets, reports, moons) {
 /**
  * 6) PLANETS grid — responsive per-planet grid with scan status / re-scan link,
  * labelled def/fleet/loot stat lines (plain words, no glyph soup), a per-slot
- * 🌙 moon row with the moon's OWN scan state, plus a ⭐ hoard flag on the single
- * planet holding the most visible fleet. (Its coverage summary — 🪐/🌙 counts —
+ * moon row (moon icon) with the moon's OWN scan state, plus a ⭐ hoard flag on the single
+ * planet holding the most visible fleet. (Its coverage summary — planet/moon counts —
  * renders on the dossier header line via {@link coverageLine}, not here.)
  * @param {object} a
  * @param {string} a.playerId
@@ -478,7 +480,7 @@ function planetsBlock({
   // as gold on the deciding CELL, not as a badge on the coords.
   const motherCoord = motherPlanetOf(reports || {});
 
-  // ── Per-BODY table — one row per planet plus an indented 🌙 row for its
+  // ── Per-BODY table — one row per planet plus an indented moon row for its
   // moon, so def / fleet / loot line up in real columns and an empire reads
   // like a sheet (the per-planet mini-cards made cross-planet comparison pure
   // eye work; the user ANALYSES scans). Moon rows share the def/fleet columns,
@@ -757,8 +759,9 @@ function planetsBlock({
         rescanAtMs: rescanAtFor(rescan, playerId, moonKey),
       });
       const mrow = document.createElement('tr');
-      const mbody = cellEl('🌙 moon',
+      const mbody = cellEl('moon',
         `padding:0 0 3px 14px;white-space:nowrap;font-size:11px;color:#8b95a0;${m ? '' : 'opacity:.55;'}`);
+      mbody.prepend(moonIcon(13), ' ');
       mbody.title = 'This slot has a moon — a separate spiable body';
       mrow.appendChild(mbody);
       // Scan + Activity, same helpers as the planet row (moon keys/rings).
@@ -1066,7 +1069,7 @@ function landingBanner(landing, linkBase) {
     ? `${linkBase}/game/index.php?page=ingame&component=galaxy&galaxy=${parts[0]}&system=${parts[1]}&position=${parts[2]}`
     : '';
   const coordEl = document.createElement(href ? 'a' : 'span');
-  coordEl.textContent = `🌙 ${landing.coord}`;
+  coordEl.append(moonIcon(14), ` ${landing.coord}`);
   coordEl.style.color = '#f0c89a';
   if (href) {
     const link = /** @type {HTMLAnchorElement} */ (coordEl);

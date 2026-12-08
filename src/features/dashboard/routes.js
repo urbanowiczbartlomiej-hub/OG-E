@@ -24,7 +24,7 @@
 // @see ../../state/bodies.js / ../../state/dailyRunRoutes.js — per-universe keys.
 
 import { chromeStore } from '../../lib/storage.js';
-import { MOON_ICON_URL } from '../../lib/gameDom.js';
+import { moonIcon } from './moonIcon.js';
 import { createAutosave } from './autosave.js';
 import { dailyRunRoutesKeyFor, dailyRunRoutesTsKeyFor } from '../../state/dailyRunRoutes.js';
 import { bodiesKeyFor } from '../../state/bodies.js';
@@ -194,14 +194,6 @@ export const installRoutes = ({ getUniverseId }) => {
     if (coord.custom) return `[${short(coord)}]`;
     const b = model.bodyByKey.get(coordTypeKey(coord));
     return b ? `${b.name} [${short(coord)}]` : `[${short(coord)}]`;
-  };
-
-  /** The game's moon picture (same as on the in-game Daily Run button). */
-  const moonIcon = () => {
-    const img = /** @type {HTMLImageElement} */ (mk('img', 'width:16px;height:16px;flex:none;'));
-    img.src = MOON_ICON_URL;
-    img.alt = 'moon';
-    return img;
   };
 
   // ── chip + picker builders ───────────────────────────────────────────

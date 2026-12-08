@@ -272,7 +272,7 @@ export const buildScanPlan = (env) => {
             : basePriority;
       // Terse by design — the strip row was drowning in prose ("re-scan
       // requested · good moment (activity window, from intel you gathered)").
-      // No 'moon' word either: the renderer already prints 🌙 after the coords.
+      // No 'moon' word either: the renderer already draws the moon icon after the coords.
       const whyParts = [];
       // The 'any' tier concedes the owner may be around; the others claim a landing.
       if (strike) whyParts.push(strikeSig?.tier === 'any' ? '🎯 moon lit?' : '🎯 fresh landing?');

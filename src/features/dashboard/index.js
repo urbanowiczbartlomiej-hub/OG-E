@@ -83,6 +83,7 @@ import { patrolSystemKeys, patrolOccupants, patrolPlayers } from '../../domain/p
 import { homeSystemKeys, systemOccupants, friendlyNeighbourIds } from '../../domain/homeWatch.js';
 import { readHomeWatch, openHomeArrivals, markHomeArrivalsShown, emptyHomeWatch } from '../../state/homeWatch.js';
 import { renderPatrolCard } from './patrol.js';
+import { fillMoonIcons } from './moonIcon.js';
 import { renderHomeWatchCard } from './homeWatch.js';
 import { bracketFsArcs } from '../../domain/fsBracket.js';
 import { collectionModelOf } from '../../domain/collectionModel.js';
@@ -978,6 +979,7 @@ const populateUniverseSelect = (universes, active) => {
  * @returns {void}
  */
 const wireDom = () => {
+  fillMoonIcons();
   statsEl = /** @type {HTMLElement} */ (document.getElementById('statsContainer'));
   chartEl = /** @type {HTMLElement} */ (document.getElementById('chart'));
   countInfoEl = /** @type {HTMLElement} */ (document.getElementById('countInfo'));
@@ -2178,7 +2180,7 @@ const repaintTargets = () => {
   const reportsByPlayer = {};
   // Moon reports, keyed by the SAME "g:s:p" coord as their planet but in their
   // own map (a shared map would let a moon clobber its planet's row). Feeds the
-  // dossier's per-planet 🌙 scan status + moon def/fleet line and the coverage
+  // dossier's per-planet moon scan status + moon def/fleet line and the coverage
   // header's "moons M/N".
   /** @type {Record<string, Record<string, {ts:number, defPts:number, fleetPts:number, act?: import('../../domain/activityObs.js').ActivityObs[]}>>} */
   const moonsByPlayer = {};
