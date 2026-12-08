@@ -142,6 +142,29 @@ table below), not an occupied slot: the position reads empty in the galaxy view
 and in the API, which is exactly why it keeps getting proposed. The rate falls
 off as the colonization rush settles.
 
+### What a vanished body's slot accepts (the universe snapshot lags it)
+
+The public `universe.xml` regenerates about **once a week**, so a planet its
+owner **relocated** or **abandoned**, or a moon that was **given up or
+destroyed**, stays listed under the old coords for up to 7 days. A tool that
+proposes targets from the snapshot will keep proposing a body that is gone.
+What the fleet form then allows (observed in game, 2026-12):
+
+- **relocated** planet — the old slot is simply **empty**: the only mission the
+  form offers is **Colonize**. Espionage, attack, transport are all gone. Where
+  the player went is not visible until the next snapshot.
+- **abandoned** planet — the slot is held by the game until its release (see
+  Colonization, `140016`): **no mission at all** can be sent there for the next
+  day or two.
+- **moon** given up or destroyed — the planet below may be fine, but a moon
+  target has no Espionage any more.
+
+Both a checkTarget answer for that slot (its `orders` map, or `140016`) and a
+galaxy-view look newer than the snapshot reveal the change at once; the
+snapshot itself only catches up on its next regeneration. (Which exact orders
+map / error code each case returns is OG-E's reading of the cases above — not
+yet confirmed code by code in game.)
+
 ## Fleetdispatch hydrates in TWO stages — `fleetDispatcher` first, its ship list later
 
 `window.fleetDispatcher` is constructed early: by `DOMContentLoaded` the object
@@ -402,10 +425,20 @@ instant the fleet lands it sits exposed until you move it again.
 
 Because phalanx-visible landings can be timed by an attacker, good fleet-saves
 use **undetectable routes**: launch from a **moon**, and/or send to **position
-16** (the game allows only expedition or espionage there — a small espionage to
-16 is a phalanx-proof fleet shuffle, **not** an aggressive scout). The fleet then
-rounds-trips through deep space and comes home with a return time nobody else
-can read.
+16**. The fleet then rounds-trips through deep space and comes home with a
+return time nobody else can read.
+
+**Espionage to position 16 is gone (2026-12 patch).** Until then the game
+allowed expedition *or espionage* at 16, and a small espionage to 16 was the
+standard phalanx-proof shuffle — a short round trip that targets no player.
+Since the 2026-12 patch the game no longer accepts Espionage to 16; only the
+expedition remains there. Whether it comes back is unknown. Anything older that
+says "espionage → 16" (the marker table below, old fleet-save notes) describes
+the pre-patch game: such fleets can no longer be launched, so a fleet bound for
+16 today is an expedition. The nearest replacement for a short own-body
+shuffle is a **Deployment between a planet and its own moon** (same slot,
+moon-side invisible to phalanx) — but it is one-way: the fleet stays on the
+other body unless recalled.
 
 ## How OG-E maps this to planet markers
 
