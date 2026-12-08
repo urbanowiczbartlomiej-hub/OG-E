@@ -4,6 +4,37 @@ All notable changes to this project will be documented here. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 version numbers follow [Semantic Versioning](https://semver.org).
 
+## [1.80.0] — 2026-12-08
+
+### Added
+
+- **Spyglass skips planets and moons that are no longer there.** The public
+  universe data refreshes only about once a week, so a watched player's planet
+  that was moved or abandoned, or a moon that was given up or destroyed, kept
+  being proposed for a probe the game would refuse. Now, when the game refuses
+  Espionage on such a target, or a galaxy view shows the slot empty, taken or
+  without its moon, the button says why (**Moved**, **Abandoned**, **Taken**,
+  **No moon**) and moves on to the next body. The dossier in the dashboard tags
+  those rows the same way until the universe data catches up.
+
+### Changed
+
+- **Daily Run: the hub's own leg now deploys to its planet or moon.** The game
+  no longer accepts Espionage to position 16, which the micro-fleet used to
+  leave the body you stand on. That leg is now a Deploy to the other body at
+  the same slot (moon to its planet, planet to its moon), with no probe needed.
+  A planet without a moon skips it.
+- **The game's moon picture instead of the 🌙 emoji** everywhere OG-E marks a
+  moon: the Spyglass button and, in the dashboard, the Scan toggle, the
+  dossier and the Patrol card. The 🪐 next to it is gone too.
+
+### Fixed
+
+- **The planet list keeps one row height.** With many colonies the rows are
+  shrunk to fit the window, but switching planets (a page reload) could land
+  on a different height each time and the list visibly jumped after loading.
+  The height is now remembered and applied before the list is drawn.
+
 ## [1.79.1] — 2026-12-05
 
 ### Fixed
