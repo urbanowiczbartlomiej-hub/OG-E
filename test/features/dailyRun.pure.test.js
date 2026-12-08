@@ -13,11 +13,9 @@ import {
   findRouteForBody,
   findNextMicroTarget,
   countRemainingMicroTargets,
-  SPY_SAVE_POSITION,
   microLegs,
   isMicroLegSent,
   planMicro,
-  spyFleet,
   pairTarget,
   pairedOriginKeys,
   fsCollectTarget,
@@ -27,10 +25,8 @@ import {
   TARGET_MOON,
   SHIP_SMALL_CARGO,
   SHIP_LARGE_CARGO,
-  SHIP_ESPIONAGE_PROBE,
   MISSION_DEPLOYMENT,
   MISSION_TRANSPORT,
-  MISSION_ESPIONAGE,
 } from '../../src/domain/rules.js';
 
 /**
@@ -137,26 +133,41 @@ describe('findRouteForBody', () => {
   });
 });
 
-describe('microLegs (own-body target → Spy-16)', () => {
+describe('microLegs (own-body target → Deploy to its pair)', () => {
   const hub = tgt(4, 470, 15, TARGET_MOON);
   const other = tgt(4, 480, 15, TARGET_MOON);
   const route = { targets: [hub, other], mission: MISSION_TRANSPORT };
 
   it('keeps every other target as-is with the route mission', () => {
     expect(microLegs(route, other, true)).toEqual([
-      { target: hub, mission: MISSION_TRANSPORT, spy: false },
-      { target: tgt(4, 480, SPY_SAVE_POSITION, TARGET_PLANET), mission: MISSION_ESPIONAGE, spy: true },
+      { target: hub, mission: MISSION_TRANSPORT, self: false },
+      { target: tgt(4, 480, 15, TARGET_PLANET), mission: MISSION_DEPLOYMENT, self: true },
     ]);
   });
 
-  it('turns the body itself into Espionage to [g:s:16] of its own system', () => {
+  it('turns the hub moon into a Deployment to its own planet', () => {
     const legs = microLegs(route, hub, true);
-    expect(legs[0]).toEqual({ target: tgt(4, 470, 16, TARGET_PLANET), mission: MISSION_ESPIONAGE, spy: true });
-    expect(legs[1]).toEqual({ target: other, mission: MISSION_TRANSPORT, spy: false });
+    expect(legs[0]).toEqual({ target: tgt(4, 470, 15, TARGET_PLANET), mission: MISSION_DEPLOYMENT, self: true });
+    expect(legs[1]).toEqual({ target: other, mission: MISSION_TRANSPORT, self: false });
   });
 
-  it('drops the own-body leg when there is no probe to fly it', () => {
-    expect(microLegs(route, hub, false)).toEqual([{ target: other, mission: MISSION_TRANSPORT, spy: false }]);
+  it('turns a hub planet into a Deployment to its own moon', () => {
+    const planetHub = tgt(5, 100, 8, TARGET_PLANET);
+    expect(microLegs({ targets: [planetHub] }, planetHub, true)).toEqual([
+      { target: tgt(5, 100, 8, TARGET_MOON), mission: MISSION_DEPLOYMENT, self: true },
+    ]);
+  });
+
+  it('drops the own-body leg when the body has no pair (planet without a moon)', () => {
+    expect(microLegs(route, hub, false)).toEqual([{ target: other, mission: MISSION_TRANSPORT, self: false }]);
+  });
+
+  it('drops the own-body leg when the pair is already a route target', () => {
+    const withPair = { targets: [hub, tgt(4, 470, 15, TARGET_PLANET), other] };
+    expect(microLegs(withPair, hub, true)).toEqual([
+      { target: tgt(4, 470, 15, TARGET_PLANET), mission: MISSION_DEPLOYMENT, self: false },
+      { target: other, mission: MISSION_DEPLOYMENT, self: false },
+    ]);
   });
 
   it('defaults the mission to deployment', () => {
@@ -167,49 +178,36 @@ describe('microLegs (own-body target → Spy-16)', () => {
 describe('isMicroLegSent / planMicro', () => {
   const hub = tgt(4, 470, 15, TARGET_MOON);
   const other = tgt(4, 480, 15, TARGET_MOON);
-  const spot = tgt(4, 470, 16, TARGET_PLANET);
+  const pair = tgt(4, 470, 15, TARGET_PLANET);
   const route = { targets: [hub, other], mission: MISSION_DEPLOYMENT };
 
   it('counts a normal leg as sent by any inbound fleet of its mission to its target', () => {
-    const leg = { target: other, mission: MISSION_DEPLOYMENT, spy: false };
+    const leg = { target: other, mission: MISSION_DEPLOYMENT, self: false };
     expect(isMicroLegSent(leg, hub, [{ origin: null, dest: other, mission: MISSION_DEPLOYMENT }])).toBe(true);
     expect(isMicroLegSent(leg, hub, [{ origin: null, dest: other, mission: MISSION_TRANSPORT }])).toBe(false);
   });
 
-  it('counts a Spy-16 leg only when it flies from THIS body', () => {
-    const leg = { target: spot, mission: MISSION_ESPIONAGE, spy: true };
-    const fromHub = { origin: hub, dest: spot, mission: MISSION_ESPIONAGE };
-    const fromPlanet = { origin: tgt(4, 470, 15, TARGET_PLANET), dest: spot, mission: MISSION_ESPIONAGE };
+  it('counts the own-pair leg only when the Deployment flies from THIS body', () => {
+    const leg = { target: pair, mission: MISSION_DEPLOYMENT, self: true };
+    const fromHub = { origin: hub, dest: pair, mission: MISSION_DEPLOYMENT };
+    const fromElsewhere = { origin: other, dest: pair, mission: MISSION_DEPLOYMENT };
     expect(isMicroLegSent(leg, hub, [fromHub])).toBe(true);
-    expect(isMicroLegSent(leg, hub, [fromPlanet])).toBe(false);
-    expect(isMicroLegSent(leg, hub, [{ origin: null, dest: spot, mission: MISSION_ESPIONAGE }])).toBe(false);
+    expect(isMicroLegSent(leg, hub, [fromElsewhere])).toBe(false);
+    expect(isMicroLegSent(leg, hub, [{ origin: null, dest: pair, mission: MISSION_DEPLOYMENT }])).toBe(false);
+    expect(isMicroLegSent(leg, hub, [{ origin: hub, dest: pair, mission: MISSION_TRANSPORT }])).toBe(false);
   });
 
   it('plans the next unsent leg in route order and counts what is left', () => {
     expect(planMicro(route, hub, [], true)).toEqual({
-      next: { target: spot, mission: MISSION_ESPIONAGE, spy: true }, left: 2,
+      next: { target: pair, mission: MISSION_DEPLOYMENT, self: true }, left: 2,
     });
-    const afterSpy = planMicro(route, hub, [{ origin: hub, dest: spot, mission: MISSION_ESPIONAGE }], true);
-    expect(afterSpy).toEqual({ next: { target: other, mission: MISSION_DEPLOYMENT, spy: false }, left: 1 });
+    const afterPair = planMicro(route, hub, [{ origin: hub, dest: pair, mission: MISSION_DEPLOYMENT }], true);
+    expect(afterPair).toEqual({ next: { target: other, mission: MISSION_DEPLOYMENT, self: false }, left: 1 });
     const done = planMicro(route, hub, [
-      { origin: hub, dest: spot, mission: MISSION_ESPIONAGE },
+      { origin: hub, dest: pair, mission: MISSION_DEPLOYMENT },
       { origin: hub, dest: other, mission: MISSION_DEPLOYMENT },
     ], true);
     expect(done).toEqual({ next: null, left: 0 });
-  });
-});
-
-describe('spyFleet', () => {
-  it('adds one probe to a fleet without any', () => {
-    expect(spyFleet([{ shipId: SHIP_LARGE_CARGO, count: 5 }])).toEqual([
-      { shipId: SHIP_LARGE_CARGO, count: 5 },
-      { shipId: SHIP_ESPIONAGE_PROBE, count: 1 },
-    ]);
-  });
-
-  it('leaves a fleet that already carries probes alone', () => {
-    const fleet = [{ shipId: SHIP_ESPIONAGE_PROBE, count: 3 }];
-    expect(spyFleet(fleet)).toBe(fleet);
   });
 });
 

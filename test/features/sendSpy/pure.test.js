@@ -430,6 +430,19 @@ describe('renderSpy', () => {
     expect(paint.subtext).toContain('1:2:3');
     // The remaining count moved from the subtext to the third "N left" line.
     expect(paint.hint).toContain('4');
+    expect(paint.subMoon).toBe(false);
+  });
+
+  it('a moon candidate flags the subtext for the moon picture (no emoji in the text)', () => {
+    const paint = renderSpyP({
+      proposal: 'probe',
+      candidate: { galaxy: 1, system: 2, position: 3, playerId: '42', bodyType: 3, name: 'Foe' },
+      look: null,
+      remaining: 1,
+      hasSources: true,
+    });
+    expect(paint.subtext).toBe('Foe');
+    expect(paint.subMoon).toBe(true);
   });
 });
 

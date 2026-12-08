@@ -28,6 +28,7 @@ import {
   _resetReadabilityBoostForTest,
 } from '../../src/features/readabilityBoost.js';
 import { settingsStore } from '../../src/state/settings.js';
+import { PLANET_ROW_FIT_KEY, readPlanetRowFit, writePlanetRowFit } from '../../src/state/planetRowFit.js';
 
 const STYLE_ID = 'oge-readability-boost';
 
@@ -465,10 +466,13 @@ describe('readabilityBoost — planet list that fits the window', () => {
       `<div id="planetList">${'<div class="smallplanet"></div>'.repeat(n)}</div>`;
   };
   const root = () => document.documentElement;
+  /** One animation frame — the re-measure after a resize is coalesced into it. */
+  const nextFrame = () => new Promise((resolve) => { requestAnimationFrame(() => resolve(undefined)); });
 
   beforeEach(() => {
     _resetReadabilityBoostForTest();
     document.getElementById(STYLE_ID)?.remove();
+    localStorage.removeItem(PLANET_ROW_FIT_KEY);
     settingsStore.update((s) => ({ ...s, readabilityBoost: true }));
   });
   afterEach(() => {
@@ -483,7 +487,7 @@ describe('readabilityBoost — planet list that fits the window', () => {
     expect(root().style.getPropertyValue('--oge-planet-row-h')).toBe('');
   });
 
-  it('shrinks the rows to the height that fits, and re-fits on resize', () => {
+  it('shrinks the rows to the height that fits, and re-fits on resize', async () => {
     // happy-dom: list top = 0. Room = innerHeight − 24; a row = room / n − 1.
     const fitFor = (/** @type {number} */ n) =>
       Math.max(36, Math.floor((window.innerHeight - 24) / n) - 1);
@@ -495,7 +499,32 @@ describe('readabilityBoost — planet list that fits the window', () => {
 
     planetBar(60); // far too many → floor at the minimum, never smaller
     window.dispatchEvent(new Event('resize'));
+    await nextFrame();
     expect(root().style.getPropertyValue('--oge-planet-row-h')).toBe('36px');
+  });
+
+  it('remembers the settled height for this window height', () => {
+    planetBar(18);
+    installReadabilityBoost();
+    const px = Math.max(36, Math.floor((window.innerHeight - 24) / 18) - 1);
+    expect(readPlanetRowFit(window.innerHeight)).toBe(px);
+    // Another window height has nothing remembered.
+    expect(readPlanetRowFit(window.innerHeight + 1)).toBeNull();
+  });
+
+  it('applies the remembered height before the planet list exists (no jump)', () => {
+    writePlanetRowFit(window.innerHeight, 40);
+    document.body.innerHTML = ''; // no planet bar yet — nothing to measure
+    installReadabilityBoost();
+    expect(root().classList.contains('oge-fit-planets')).toBe(true);
+    expect(root().style.getPropertyValue('--oge-planet-row-h')).toBe('40px');
+  });
+
+  it('ignores a height remembered for a different window height', () => {
+    writePlanetRowFit(window.innerHeight + 100, 40);
+    document.body.innerHTML = '';
+    installReadabilityBoost();
+    expect(root().classList.contains('oge-fit-planets')).toBe(false);
   });
 
   it('dispose puts the game height back', () => {

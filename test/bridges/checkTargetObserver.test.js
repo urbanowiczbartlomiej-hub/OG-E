@@ -92,7 +92,7 @@ describe('installCheckTargetObserver — happy path', () => {
     expect(detail.orders).toEqual({ 7: true, 15: false });
     // Shape assertion: the documented fields, nothing else.
     expect(Object.keys(detail).sort()).toEqual(
-      ['errorCode', 'galaxy', 'orders', 'position', 'ships', 'system'],
+      ['errorCode', 'galaxy', 'orders', 'position', 'ships', 'system', 'type'],
     );
   });
 });

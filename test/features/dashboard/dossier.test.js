@@ -44,3 +44,40 @@ describe('buildDossier — per-body coord links', () => {
     expect(tr.textContent).toContain('4:474:8');
   });
 });
+
+describe('buildDossier — gone bodies', () => {
+  const twoBodies = [
+    { galaxy: 4, system: 474, position: 8, hasMoon: true },
+    { galaxy: 4, system: 474, position: 9, hasMoon: false },
+  ];
+
+  it('tags a gone planet with a keyword and dims its row', () => {
+    const tr = buildDossier(baseArgs({
+      planets: twoBodies,
+      gone: { '4:474:9': { kind: 'moved', at: 1, pid: 20 } },
+    }));
+    expect(tr.textContent).toContain('Moved');
+    expect(tr.textContent).not.toContain('Abandoned');
+  });
+
+  it('tags a lost moon on its moon row', () => {
+    const tr = buildDossier(baseArgs({
+      planets: twoBodies,
+      gone: { '4:474:8:3': { kind: 'moonGone', at: 1, pid: 20 } },
+    }));
+    expect(tr.textContent).toContain('No moon');
+  });
+
+  it('shows no tag without marks', () => {
+    const tr = buildDossier(baseArgs({ planets: twoBodies }));
+    for (const word of ['Moved', 'Abandoned', 'Taken', 'No moon']) expect(tr.textContent).not.toContain(word);
+  });
+});
+
+describe('buildDossier — moon icon', () => {
+  it('draws the game moon picture on the moon row instead of an emoji', () => {
+    const tr = buildDossier(baseArgs({ planets: [{ galaxy: 4, system: 474, position: 8, hasMoon: true }] }));
+    expect(tr.querySelector('img[alt="moon"]')).toBeTruthy();
+    expect(tr.textContent).not.toContain('\u{1F319}');
+  });
+});
