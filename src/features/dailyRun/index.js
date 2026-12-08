@@ -14,8 +14,8 @@
 //     preloaded via the fleetdispatch URL `am<shipId>=count` param, so the page
 //     lands on fleet step 1 with the micro-fleet already selected. With no route
 //     for the current body, a tap opens the dashboard's route-setup tab instead.
-//     A target equal to the body you stand on flies the Spy-16 trick instead
-//     (Espionage to [g:s:16] and back, a probe riding along) — see
+//     A target equal to the body you stand on is deployed to its pair at the
+//     same slot instead (moon → own planet, planet → own moon) — see
 //     `microLegs` in ./pure.js for why.
 //   - LOWER-LEFT (Drop / Up): TAP sends everything (per the Drop / Up most/all
 //     settings) from the current body to the other body at the SAME slot —
@@ -104,7 +104,6 @@ import {
   MISSION_DEPLOYMENT,
   TARGET_PLANET,
   TARGET_MOON,
-  SHIP_ESPIONAGE_PROBE,
 } from '../../domain/rules.js';
 import { OWNER_FS } from '../../domain/fleetOwnership.js';
 import { mayCompleteFleet2 } from '../shared/fleetOwnership.js';
@@ -116,7 +115,6 @@ import {
   coordTypeKey,
   findRouteForBody,
   planMicro,
-  spyFleet,
   pairTarget,
   pairedOriginKeys,
   fsCollectTarget,
@@ -197,7 +195,7 @@ const targetLabel = (t) =>
 
 /** Like {@link targetLabel} but prefers the body's NAME (resolved from the
  * live planet list) over its coords — planet AND moon. Falls back to coords
- * when the name can't be resolved (e.g. the Spy-16 point, no body of ours).
+ * when the name can't be resolved (no body of ours).
  * Used where the one target matters by name: Send All (the hub) and Drop / Up.
  * @param {import('../../state/dailyRunRoutes.js').TargetCoord | null | undefined} t */
 const namedTargetLabel = (t) => {
@@ -251,26 +249,15 @@ const openDashboardRoutes = () => {
 };
 
 /**
- * Whether this body can fly the Spy-16 leg (it needs one espionage probe).
- * Unknown availability (off fleetdispatch) counts as yes, so the off-page tap
- * still navigates; the fleetdispatch page then decides with real numbers.
- *
- * @returns {boolean}
- */
-const canSpyHere = () => {
-  const avail = shipAvailability();
-  return !avail || (avail[SHIP_ESPIONAGE_PROBE] ?? 0) > 0;
-};
-
-/**
  * The micro zone's plan on the current body — the decisions live in the pure
  * {@link planMicro} (route order, "already in the air" guard, the own-body
- * Spy-16 trick); this only gathers the page inputs.
+ * Deploy to its pair); this only gathers the page inputs.
  *
  * @param {import('../../state/dailyRunRoutes.js').Route} route
  * @returns {ReturnType<typeof planMicro>}
  */
-const microPlan = (route) => planMicro(route, readCurrentBody(), readInboundLegs(), canSpyHere());
+const microPlan = (route) =>
+  planMicro(route, readCurrentBody(), readInboundLegs(), !!currentPairTarget());
 
 /**
  * The cp of the next body still needing its Drop / Up (same kind as the one
@@ -646,9 +633,7 @@ let eventBoxReady = true;
  * tap 1, consumed on tap 2 to stash the right post-send redirect. `null`
  * when no select is currently armed.
  *
- * `spy` marks a micro order flying the own-body Spy-16 leg (armed label).
- *
- * @type {{ mode: ZoneKey, target: import('../../state/dailyRunRoutes.js').TargetCoord, spy?: boolean } | null}
+ * @type {{ mode: ZoneKey, target: import('../../state/dailyRunRoutes.js').TargetCoord } | null}
  */
 let pending = null;
 
@@ -676,7 +661,7 @@ let errorMode = false;
  * this cp" (an empty body proposing the next one; the label already says so).
  *
  * @param {ZoneKey} mode
- * @returns {{ order: import('../shared/fleetCourier.js').FleetOrder, spy?: boolean } | { flash: string, tone?: string, openDash?: boolean } | { nav: string }}
+ * @returns {{ order: import('../shared/fleetCourier.js').FleetOrder } | { flash: string, tone?: string, openDash?: boolean } | { nav: string }}
  */
 const buildOrder = (mode) => {
   if (mode === 'micro') {
@@ -686,13 +671,12 @@ const buildOrder = (mode) => {
     // Exhaustion, not failure — the day's work here is done (amber, like
     // expedition's 'All sent').
     if (!next) return { flash: 'All sent', tone: TONE_WAIT };
-    const fleet = next.spy ? spyFleet(route.fleet) : route.fleet;
+    const fleet = route.fleet;
     // Hard gate BEFORE any courier action: a micro-fleet that can't be
     // filled must never start the select→continue walk (the label already
     // says why — see refresh()).
     if (microShortfall({ fleet })) return { flash: 'No ships', tone: TONE_ERROR };
     return {
-      spy: next.spy,
       order: {
         spec: {
           kind: 'list',
@@ -960,7 +944,7 @@ const handleZone = async (mode) => {
     else flash(zone, fail.text, fail.tone);
     return;
   }
-  pending = { mode, target: built.order.target, spy: built.spy };
+  pending = { mode, target: built.order.target };
   refresh();
 };
 
@@ -1131,20 +1115,19 @@ const refresh = () => {
     if (!route) {
       setLabel(microZone, 'Setup', undefined, '(no routes)');
     } else if (armed && armed.mode === 'micro') {
-      setLabel(microZone, armed.spy ? 'Spy' : 'Send', microTargetLabel(armed.target), '(tap to send)', targetIcon(armed.target));
+      setLabel(microZone, 'Send', microTargetLabel(armed.target), '(tap to send)', targetIcon(armed.target));
     } else {
       const { next, left } = microPlan(route);
       if (!next) {
         setLabel(microZone, 'Done', undefined, 'all sent');
       } else {
-        const short = microShortfall({ fleet: next.spy ? spyFleet(route.fleet) : route.fleet });
+        const short = microShortfall(route);
         if (short) {
           // Not enough ships for the micro-fleet — say so persistently
           // (and buildOrder blocks the tap with the same message).
           setLabel(microZone, 'No ships', `${short.have}/${short.want}`);
         } else {
-          // 'Spy' = the own-body Spy-16 trip (see pure.js microLegs).
-          setLabel(microZone, next.spy ? 'Spy' : 'Send', microTargetLabel(next.target), `${left} left`, targetIcon(next.target));
+          setLabel(microZone, 'Send', microTargetLabel(next.target), `${left} left`, targetIcon(next.target));
         }
       }
     }

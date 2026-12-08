@@ -18,8 +18,6 @@
 import { coordKey, coordTypeKey } from '../../domain/dailyRunRoutes.js';
 import {
   MISSION_DEPLOYMENT,
-  MISSION_ESPIONAGE,
-  SHIP_ESPIONAGE_PROBE,
   TARGET_MOON,
   TARGET_PLANET,
 } from '../../domain/rules.js';
@@ -70,52 +68,53 @@ export const countRemainingMicroTargets = (targets, inFlightKeys) => {
   return n;
 };
 
-// ─── Micro legs: the "own moon" target and the Spy-16 trick ─────────────
+// ─── Micro legs: the "own body" target and the own-pair Deploy ──────────
 //
 // A route's sources and targets may overlap (e.g. sources = all moons,
 // targets = all moons: the hub sends to every other moon). The target equal
 // to the body you stand on can't be flown to. Instead of skipping it, the
-// micro-fleet flies the fleet-save trick: Espionage to position 16 of the
-// same system and straight back. While it is away the fleet-save can leave
-// the hub WHOLE, and when it lands the hub holds one micro-fleet again, so
-// its own Drop later happens in the same wave as every other moon's — no
-// odd one out on a phalanx. Espionage needs a probe, so one rides along;
-// with no probe on the body the leg is skipped.
-
-/** The empty slot past the last planet of every system — the Spy-16 point. */
-export const SPY_SAVE_POSITION = 16;
+// micro-fleet is deployed to the other body at the SAME slot — the hub moon's
+// own planet (or a hub planet's own moon). While it is away the fleet-save can
+// leave the hub WHOLE, and the hub's micro-fleet still sits right next to it,
+// so its Drop later happens in the same wave as every other moon's — no odd
+// one out on a phalanx. A planet without a moon has no pair: the leg is
+// skipped.
+//
+// (Until the 2026-12 patch this leg was Espionage to `[g:s:16]` and back with
+// a probe riding along; the game no longer accepts Espionage to position 16.)
 
 /**
- * @typedef {{ target: TargetCoord, mission: number, spy: boolean }} MicroLeg
+ * @typedef {{ target: TargetCoord, mission: number, self: boolean }} MicroLeg
  * @typedef {{ origin: TargetCoord | null, dest: TargetCoord, mission: number }} FleetLeg
  */
 
 /**
  * The route's targets resolved for the body you stand on, in route order:
  * every target as-is with the route's mission, except the one equal to the
- * body itself, which becomes Espionage to `[g:s:16]` (`spy: true`) — or is
- * dropped when `canSpy` is false (no probe here).
+ * body itself, which becomes a Deployment to the body's pair at the same slot
+ * (`self: true`, see {@link pairTarget}). That leg is dropped when the body
+ * has no pair (`hasPair` false — a planet without a moon) or when the pair is
+ * already a target of the route in its own right.
  *
  * @param {{ targets: TargetCoord[], mission?: number }} route
  * @param {TargetCoord | null} body
- * @param {boolean} canSpy
+ * @param {boolean} hasPair
  * @returns {MicroLeg[]}
  */
-export const microLegs = (route, body, canSpy) => {
+export const microLegs = (route, body, hasPair) => {
   const mission = route.mission ?? MISSION_DEPLOYMENT;
+  const targets = route.targets || [];
   const here = body ? coordTypeKey(body) : null;
+  const pair = body && hasPair ? pairTarget(body) : null;
+  const pairListed = !!pair && targets.some((t) => coordTypeKey(t) === coordTypeKey(pair));
   /** @type {MicroLeg[]} */
   const out = [];
-  for (const t of route.targets || []) {
+  for (const t of targets) {
     if (here && coordTypeKey(t) === here) {
-      if (!canSpy) continue;
-      out.push({
-        target: { galaxy: t.galaxy, system: t.system, position: SPY_SAVE_POSITION, type: TARGET_PLANET },
-        mission: MISSION_ESPIONAGE,
-        spy: true,
-      });
+      if (!pair || pairListed) continue;
+      out.push({ target: pair, mission: MISSION_DEPLOYMENT, self: true });
     } else {
-      out.push({ target: t, mission, spy: false });
+      out.push({ target: t, mission, self: false });
     }
   }
   return out;
@@ -123,9 +122,9 @@ export const microLegs = (route, body, canSpy) => {
 
 /**
  * Whether a micro leg is already in the air. A normal leg counts any inbound
- * fleet of its mission to its target (as before); a Spy-16 leg counts only an
- * Espionage leg from THIS body to that point (another body's — or the
- * fleet-save's own — trip to the same slot is not this leg).
+ * fleet of its mission to its target (as before); the own-pair leg counts only
+ * a Deployment from THIS body to its pair (another body's Collect to the same
+ * planet is not this leg).
  *
  * @param {MicroLeg} leg
  * @param {TargetCoord | null} body
@@ -134,13 +133,13 @@ export const microLegs = (route, body, canSpy) => {
  */
 export const isMicroLegSent = (leg, body, fleetLegs) => {
   const dest = coordTypeKey(leg.target);
-  if (!leg.spy) {
+  if (!leg.self) {
     return fleetLegs.some((l) => l.mission === leg.mission && coordTypeKey(l.dest) === dest);
   }
   const from = body ? coordTypeKey(body) : null;
   return fleetLegs.some(
     (l) =>
-      l.mission === MISSION_ESPIONAGE &&
+      l.mission === MISSION_DEPLOYMENT &&
       coordTypeKey(l.dest) === dest &&
       !!l.origin &&
       coordTypeKey(l.origin) === from,
@@ -154,25 +153,13 @@ export const isMicroLegSent = (leg, body, fleetLegs) => {
  * @param {{ targets: TargetCoord[], mission?: number }} route
  * @param {TargetCoord | null} body
  * @param {FleetLeg[]} fleetLegs
- * @param {boolean} canSpy
+ * @param {boolean} hasPair  Whether the body has a pair at its slot.
  * @returns {{ next: MicroLeg | null, left: number }}
  */
-export const planMicro = (route, body, fleetLegs, canSpy) => {
-  const pending = microLegs(route, body, canSpy).filter((l) => !isMicroLegSent(l, body, fleetLegs));
+export const planMicro = (route, body, fleetLegs, hasPair) => {
+  const pending = microLegs(route, body, hasPair).filter((l) => !isMicroLegSent(l, body, fleetLegs));
   return { next: pending[0] ?? null, left: pending.length };
 };
-
-/**
- * The fleet a Spy-16 leg flies: the route's micro-fleet plus one espionage
- * probe (the mission needs one), unless the route already carries probes.
- *
- * @param {Array<{ shipId: number, count: number }>} fleet
- * @returns {Array<{ shipId: number, count: number }>}
- */
-export const spyFleet = (fleet) =>
-  fleet.some((f) => Number(f.shipId) === SHIP_ESPIONAGE_PROBE)
-    ? fleet
-    : [...fleet, { shipId: SHIP_ESPIONAGE_PROBE, count: 1 }];
 
 // ─── Drop / Up: own moon ↔ own planet ───────────────────────────────────
 
