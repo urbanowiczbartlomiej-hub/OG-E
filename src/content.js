@@ -66,6 +66,7 @@ import { initGalaxyScanConfigStore } from './state/galaxyScanConfig.js';
 import { initAlarmClockConfigStore } from './state/alarmClockConfig.js';
 import { initBodiesStore } from './state/bodies.js';
 import { initColonizeDecisionsStore } from './state/colonizeDecisions.js';
+import { initGoneBodiesStore } from './state/goneBodies.js';
 import { initTargetReportsStore } from './state/targets.js';
 import { initProximityReportsStore } from './state/proximityReports.js';
 import { initWatchListStore } from './state/watchList.js';
@@ -164,6 +165,10 @@ initBodiesStore();
 // the picker subtracts and the Scout flags — and the only colonization state
 // destined for gist sync (it's what the public API can't reproduce).
 initColonizeDecisionsStore();
+// Gone-body marks (per-universe, chrome.storage): watched planets/moons the
+// universe snapshot still lists but that moved / were abandoned / destroyed.
+// Written + read by the Spyglass button, read by the dashboard dossier.
+initGoneBodiesStore();
 // Espionage-report cache (per-universe, chrome.storage). The in-game ingest
 // consumer (installTargetsIngest) writes opened spy reports here; the dashboard
 // Targets sub-tab reads them to estimate hidden (fleet-saved) fleet.

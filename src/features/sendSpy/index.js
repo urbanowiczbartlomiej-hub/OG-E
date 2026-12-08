@@ -81,6 +81,17 @@ import { OWNER_SPY } from '../../domain/fleetOwnership.js';
 import { ingameComponentUrl } from '../../domain/ogameUrl.js';
 import { clock } from '../../lib/clock.js';
 import { MOON_ICON_URL } from '../../lib/gameDom.js';
+import { CHECK_TARGET_RESULT_EVENT, GALAXY_SCANNED_EVENT } from '../../lib/ogeEvents.js';
+import { goneBodiesStore, whenGoneBodiesHydrated } from '../../state/goneBodies.js';
+import {
+  classifyRefusal,
+  goneFromSystemScan,
+  applyGoneDelta,
+  liveGoneMarks,
+  withoutGoneBodies,
+  goneKey,
+  GONE_LABEL,
+} from '../../domain/goneBodies.js';
 import { parseUniverseId } from '../../lib/universeId.js';
 import { readSpySentMap, markSpySent } from '../../lib/spySentSession.js';
 import { readCurrentBody } from '../shared/currentBody.js';
@@ -95,6 +106,7 @@ import {
   BG_SPY_IDLE,
   BG_SPY_READY,
   BG_SPY_ERROR,
+  BG_SPY_DONE,
 } from './pure.js';
 
 export { deriveSpy, renderSpy } from './pure.js';
@@ -395,7 +407,13 @@ const captureEnv = () => {
   const cfg = watchListStore.get();
   const rings = activityObsStore.get();
   const ctx = getApiContext();
-  const universePlanets = ctx?.universePlanets ?? [];
+  // The universe snapshot minus the bodies we have since seen gone (moved /
+  // abandoned planet, lost moon) — every plan below reads THIS list, so a gone
+  // body drops out of probes, strikes, looks and coverage alike.
+  const universePlanets = withoutGoneBodies(
+    ctx?.universePlanets ?? [],
+    liveGoneMarks(goneBodiesStore.get(), ctx?.index?.timestamp),
+  );
   const sentMap = readSpySentMap();
   // Per-system newest scan time ("g:s" → epoch s) — the system-level coverage
   // source for BOTH the full-sweep gate (landingOpts) and the galaxy-look plan
@@ -713,6 +731,82 @@ const refresh = () => {
 
 // ─── click handler (two intentional taps, mirrors sendColony) ───────────────
 
+// ─── gone bodies (domain/goneBodies) ───────────────────────────────────────
+//
+// The universe snapshot lags up to a week, so a watched planet that was moved
+// or abandoned (or a moon given up / destroyed) kept being proposed: the probe
+// target landed on fleet2, the game refused Espionage there, and the next tap
+// tried the same body again. Two passive observations now mark such a body so
+// the plan skips it until the snapshot catches up: the game's checkTarget
+// answer for OUR probe target, and any galaxy look newer than the snapshot.
+
+/**
+ * The probe target the courier is setting right now (between the select /
+ * retarget call and its result) — the only checkTarget answers we classify.
+ * A coord the player types by hand is none of our business.
+ * @type {SpyTarget | null}
+ */
+let attemptTarget = null;
+
+/**
+ * The gone kind the game just reported for {@link attemptTarget}'s body, keyed
+ * by {@link goneKey} — read by {@link spyErrorPaint} to say WHY the send
+ * failed. Cleared at the start of each attempt.
+ * @type {{ key: string, kind: import('../../domain/goneBodies.js').GoneKind } | null}
+ */
+let lastGone = null;
+
+/**
+ * Merge a delta into the store once it has hydrated (an earlier write would be
+ * wiped by the load — see `state/goneBodies.js`).
+ * @param {{ set: import('../../domain/goneBodies.js').GoneMap, clear: string[] }} delta
+ * @returns {void}
+ */
+const recordGone = (delta) => {
+  if (Object.keys(delta.set).length === 0 && delta.clear.length === 0) return;
+  void whenGoneBodiesHydrated().then(() => {
+    const prev = goneBodiesStore.get();
+    const next = applyGoneDelta(prev, delta);
+    if (next !== prev) goneBodiesStore.set(next);
+  });
+};
+
+/**
+ * checkTarget answer → mark the attempted body gone when the game says so.
+ * @param {Event} e
+ * @returns {void}
+ */
+const onCheckTarget = (e) => {
+  const t = attemptTarget;
+  const d = /** @type {any} */ (/** @type {CustomEvent} */ (e).detail);
+  if (!t || !d || d.galaxy !== t.galaxy || d.system !== t.system || d.position !== t.position) return;
+  const type = t.bodyType === 3 ? TARGET_MOON : TARGET_PLANET;
+  if (d.type != null && d.type !== type) return;
+  const kind = classifyRefusal({ type, errorCode: d.errorCode ?? null, orders: d.orders ?? null });
+  if (!kind) return;
+  const coords = `${t.galaxy}:${t.system}:${t.position}`;
+  // A refused MOON with an empty slot under it means the planet left too —
+  // but we only know what the game said about the moon; mark that.
+  const key = goneKey(coords, type === TARGET_MOON);
+  lastGone = { key, kind };
+  const pid = Number(t.playerId);
+  recordGone({ set: { [key]: { kind, at: Date.now(), ...(Number.isFinite(pid) ? { pid } : {}) } }, clear: [] });
+};
+
+/**
+ * Galaxy look → compare the system with the universe snapshot (the look is by
+ * definition newer) and mark / unmark the listed bodies there.
+ * @param {Event} e
+ * @returns {void}
+ */
+const onGalaxyScanned = (e) => {
+  const d = /** @type {any} */ (/** @type {CustomEvent} */ (e).detail);
+  if (!d || !d.positions || typeof d.galaxy !== 'number' || typeof d.system !== 'number') return;
+  const planets = getApiContext()?.universePlanets;
+  if (!planets || planets.length === 0) return;
+  recordGone(goneFromSystemScan(`${d.galaxy}:${d.system}`, d.positions, planets, Date.now()));
+};
+
 /**
  * Build the courier-failure paint for a coord.
  * @param {string | undefined} reason
@@ -721,6 +815,12 @@ const refresh = () => {
  */
 const spyErrorPaint = (reason, t) => {
   const coords = `[${t.galaxy}:${t.system}:${t.position}]`;
+  // The game refused because the body is gone — say which way (it is already
+  // marked, so the next tap proposes the next body).
+  const tKey = goneKey(`${t.galaxy}:${t.system}:${t.position}`, t.bodyType === 3);
+  if (lastGone && lastGone.key === tKey) {
+    return { text: GONE_LABEL[lastGone.kind], subtext: coords, subMoon: t.bodyType === 3, hint: 'skipped', bg: BG_SPY_DONE };
+  }
   if (reason === 'allFleets') return { text: 'Max fleets', bg: BG_SPY_ERROR };
   // Two distinct courier failures, one user-facing meaning for a probe order:
   // 'noShips' (plural) = select() couldn't fill the order from the planet's
@@ -892,7 +992,10 @@ const onSpyClick = async () => {
     busy = true;
     spyReady = false;
     paintZone({ text: 'Wait…', bg: BG_SPY_IDLE, dim: true });
+    attemptTarget = target;
+    lastGone = null;
     const r = await courierRetarget(spyOrder(target));
+    attemptTarget = null;
     busy = false;
     if (!r.ok) {
       if (r.reason === 'foreign') { location.href = bareFleetdispatchUrl(); return; }
@@ -909,7 +1012,10 @@ const onSpyClick = async () => {
   busy = true;
   spyReady = false;
   paintZone({ text: 'Wait…', bg: BG_SPY_IDLE, dim: true });
+  attemptTarget = target;
+  lastGone = null;
   const r = await courierSelect(spyOrder(target));
+  attemptTarget = null;
   busy = false;
   if (!r.ok) {
     if (r.reason === 'foreign') { location.href = bareFleetdispatchUrl(); return; }
@@ -1073,6 +1179,11 @@ export const installSendSpy = () => {
   // label advances the instant the system is ingested, instead of sitting on
   // the just-visited coords until the slow ticker (≤ REPAINT_TICK_MS) catches up.
   const unsubScans = scansStore.subscribe(refresh);
+  // Gone bodies: a mark drops a moved / abandoned planet or a lost moon out of
+  // the plan — repaint so the button moves on to the next body at once.
+  const unsubGone = goneBodiesStore.subscribe(refresh);
+  document.addEventListener(CHECK_TARGET_RESULT_EVENT, onCheckTarget);
+  document.addEventListener(GALAXY_SCANNED_EVENT, onGalaxyScanned);
   // Repaint the instant the apiContext handoff lands — clears the dim
   // "loading…" state immediately instead of waiting up to REPAINT_TICK_MS for
   // the next slow tick (the visible post-reload lag on the Spyglass button).
@@ -1091,6 +1202,11 @@ export const installSendSpy = () => {
       unsubReports();
       unsubActivity();
       unsubScans();
+      unsubGone();
+      document.removeEventListener(CHECK_TARGET_RESULT_EVENT, onCheckTarget);
+      document.removeEventListener(GALAXY_SCANNED_EVENT, onGalaxyScanned);
+      attemptTarget = null;
+      lastGone = null;
       if (sentLockTimer) {
         clearTimeout(sentLockTimer);
         sentLockTimer = null;

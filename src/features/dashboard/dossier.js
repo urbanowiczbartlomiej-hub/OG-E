@@ -29,6 +29,7 @@ import {
 } from '../../domain/shiftPattern.js';
 import { compact } from './format.js';
 import { moonIcon } from './moonIcon.js';
+import { GONE_LABEL } from '../../domain/goneBodies.js';
 import { estimateCombatShare } from '../../domain/threatModel.js';
 import { pointsToResources } from '../../domain/unitCosts.js';
 
@@ -435,11 +436,14 @@ function coverageLine(planets, reports, moons) {
  *   type would be a dead switch).
  * @param {string} [a.linkBase]  Game origin (e.g. `https://s163-pl.ogame.gameforge.com`);
  *   present → the `body` coords become links to the in-game galaxy view.
+ * @param {import('../../domain/goneBodies.js').GoneMap} [a.gone]  Live gone-body
+ *   marks: a tagged planet / moon row is one the universe snapshot still lists
+ *   but that was seen moved / abandoned / lost in game.
  * @returns {HTMLDivElement}
  */
 function planetsBlock({
   playerId, planets, reports, moons, rescan, nowMs, scanMode, onSetScanMode,
-  rings, scanBodies = 'planets', linkBase,
+  rings, scanBodies = 'planets', linkBase, gone,
 }) {
   const box = document.createElement('div');
 
@@ -458,6 +462,26 @@ function planetsBlock({
   const galaxyHref = (/** @type {PlanetPos} */ p) => (linkBase
     ? `${linkBase}/game/index.php?page=ingame&component=galaxy&galaxy=${p.galaxy}&system=${p.system}&position=${p.position}`
     : '');
+
+  // Gone tag — a keyword (CLAUDE.md iconography rule), red-ish: this body is
+  // no longer where the universe snapshot puts it, so the Spyglass button skips
+  // it until the snapshot catches up. The tooltip only explains.
+  /** @param {import('../../domain/goneBodies.js').GoneMark | undefined} m */
+  const goneTag = (m) => {
+    if (!m) return null;
+    const t = document.createElement('span');
+    t.textContent = GONE_LABEL[m.kind];
+    t.style.cssText = 'margin-left:5px;font-size:9px;letter-spacing:.04em;'
+      + 'color:#e08a7a;border:1px solid rgba(224,138,122,.4);border-radius:3px;padding:0 3px;';
+    t.title = m.kind === 'moved'
+      ? 'The slot is empty now — the planet was relocated (new coords unknown until the next universe update).'
+      : m.kind === 'abandoned'
+        ? 'The slot is held by the game — the planet was abandoned (or moved) and nothing can be sent there.'
+        : m.kind === 'taken'
+          ? 'Somebody else lives at this slot now.'
+          : 'The moon is gone (abandoned or destroyed).';
+    return t;
+  };
 
   // Which coord holds the most visible fleet? (the collection/fleet planet.)
   /** @type {string|undefined} */ let hoardCoord;
@@ -709,6 +733,12 @@ function planetsBlock({
         + 'older than an hour.';
       body.appendChild(main);
     }
+    const planetGone = gone ? gone[coord] : undefined;
+    const pTag = goneTag(planetGone);
+    if (pTag) {
+      body.appendChild(pTag);
+      row.style.opacity = '.6';
+    }
     row.appendChild(body);
 
     // Scan (probe freshness + toggle) then Activity (galaxy looks + probe looks).
@@ -762,6 +792,11 @@ function planetsBlock({
       const mbody = cellEl('moon',
         `padding:0 0 3px 14px;white-space:nowrap;font-size:11px;color:#8b95a0;${m ? '' : 'opacity:.55;'}`);
       mbody.prepend(moonIcon(13), ' ');
+      const mTag = goneTag(planetGone ?? (gone ? gone[moonKey] : undefined));
+      if (mTag) {
+        mbody.appendChild(mTag);
+        mrow.style.opacity = '.6';
+      }
       mbody.title = 'This slot has a moon — a separate spiable body';
       mrow.appendChild(mbody);
       // Scan + Activity, same helpers as the planet row (moon keys/rings).
@@ -1894,6 +1929,7 @@ function fsArcsBlock(arcs, nowMs) {
  * @param {'planets'|'moons'|'both'} [a.scanBodies]  Scan-chip value — gates the
  *   per-body Scan toggle to the included body types.
  * @param {string} [a.linkBase]  Game origin — makes the per-body coords in-game galaxy links.
+ * @param {import('../../domain/goneBodies.js').GoneMap} [a.gone]  Live gone-body marks.
  * @param {number} a.colspan
  * @param {boolean} a.open
  * @returns {HTMLTableRowElement}
@@ -2019,6 +2055,7 @@ export function buildDossier(a) {
 
   // 6) Planets grid (renders its own "no planets" note when empty).
   evidence.appendChild(planetsBlock({
+    gone: a.gone,
     playerId: a.playerId,
     planets: a.planets,
     reports: a.reports,

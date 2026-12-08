@@ -261,6 +261,17 @@ written:
 Neither reads anything new (the event list and the fleet form already on the
 page) nor sends anything the player didn't tap.
 
+## Spyglass: gone-body marks — classification (GREEN)
+
+**Allowed** (reads only what the game already sent the player, §5 / §6). When
+the game refuses Espionage on a probe target the Spyglass button just set (its
+own checkTarget answer: only Colonize left, slot reserved, no moon), or a galaxy
+view the player opened shows a watched planet's slot empty / taken / moonless,
+OG-E remembers that body as gone and stops proposing it until the public
+universe snapshot catches up. No request is made for it — it piggy-backs on the
+checkTarget XHR the game fires itself and on galaxy pages the player browses —
+and it sends nothing: it only removes a proposal, the next one is still one tap.
+
 ## Free-slot outlook under Positions — classification (GREEN)
 
 **Allowed** (a calculator over data OG-E already holds, §5 / §6). The

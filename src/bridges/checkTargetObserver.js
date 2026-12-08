@@ -37,6 +37,8 @@ import { CHECK_TARGET_RESULT_EVENT } from '../lib/ogeEvents.js';
  *   request body (the game's own form field).
  * @property {number} system Target system coordinate, parsed from body.
  * @property {number} position Target position coordinate, parsed from body.
+ * @property {number | null} type Target type from the body (`1` planet,
+ *   `2` debris, `3` moon), or `null` when absent / non-numeric.
  * @property {number | null} errorCode First `error` code from
  *   `response.errors[]`, or `null` on success / no errors. Consumers
  *   pattern-match on specific codes (`140016` reserved, `140035` no ship,
@@ -200,8 +202,10 @@ export const installCheckTargetObserver = () => {
         ships[parseInt(m[1], 10)] = count;
       }
 
+      const typeNum = parseInt(params.type, 10);
+      const type = Number.isFinite(typeNum) ? typeNum : null;
       /** @type {CheckTargetResultDetail} */
-      const detail = { galaxy, system, position, errorCode, orders, ships };
+      const detail = { galaxy, system, position, type, errorCode, orders, ships };
 
       document.dispatchEvent(new CustomEvent(CHECK_TARGET_RESULT_EVENT, { detail }));
     },

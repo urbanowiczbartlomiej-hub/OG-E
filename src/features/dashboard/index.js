@@ -84,6 +84,8 @@ import { homeSystemKeys, systemOccupants, friendlyNeighbourIds } from '../../dom
 import { readHomeWatch, openHomeArrivals, markHomeArrivalsShown, emptyHomeWatch } from '../../state/homeWatch.js';
 import { renderPatrolCard } from './patrol.js';
 import { fillMoonIcons } from './moonIcon.js';
+import { readGoneBodies } from '../../state/goneBodies.js';
+import { liveGoneMarks } from '../../domain/goneBodies.js';
 import { renderHomeWatchCard } from './homeWatch.js';
 import { bracketFsArcs } from '../../domain/fsBracket.js';
 import { collectionModelOf } from '../../domain/collectionModel.js';
@@ -538,6 +540,15 @@ let presences = {};
  * @type {import('../../state/activityObs.js').ActivityObsMap}
  */
 let activityObs = {};
+
+/**
+ * Gone-body marks for the selected universe (domain/goneBodies): watched
+ * planets/moons the universe snapshot still lists but that were seen moved,
+ * abandoned or lost in game. Written in-game by the Spyglass button; the
+ * dossier tags those rows.
+ * @type {import('../../domain/goneBodies.js').GoneMap}
+ */
+let goneMarks = {};
 
 /**
  * Per-player pooled presence-HISTORY for the selected universe — the
@@ -1846,6 +1857,7 @@ const loadAll = async () => {
     lastHomeArrivalKey = '';
     lastProximityKey = '';
     activityObs = {};
+    goneMarks = {};
     presenceHistories = {};
     planetCountByPlayer = {};
     dangerProfiles = new Map();
@@ -1854,7 +1866,7 @@ const loadAll = async () => {
     colonyCfg = defaultGalaxyScanConfig();
     return;
   }
-  const [h, s, p, op, api, tr, pr, ao, ac, bd, pl, ai, hw, sm] = await Promise.all([
+  const [h, s, p, op, api, tr, pr, ao, ac, bd, pl, ai, hw, sm, gm] = await Promise.all([
     chromeStore.get(historyKeyFor(selectedUniverseId)),
     chromeStore.get(scansKeyFor(selectedUniverseId)),
     chromeStore.get(playersKeyFor(selectedUniverseId)),
@@ -1869,7 +1881,9 @@ const loadAll = async () => {
     chromeStore.get(allianceIntelKeyFor(selectedUniverseId)),
     readHomeWatch(selectedUniverseId),
     readSpyIgnoredFor(selectedUniverseId),
+    readGoneBodies(selectedUniverseId),
   ]);
+  goneMarks = gm;
   history = Array.isArray(h) ? /** @type {ColonyEntry[]} */ (h) : [];
   scans = s && typeof s === 'object' ? /** @type {GalaxyScans} */ (s) : {};
   players = p && typeof p === 'object'
@@ -2401,6 +2415,7 @@ const repaintTargets = () => {
     watchedOnly: toggleChipOn(tgtWatchedOnly),
     minersOnly: toggleChipOn(tgtMinersOnly),
     universePlanets: apiCache.universe ? apiCache.universe.planets : [],
+    gone: liveGoneMarks(goneMarks, apiCache.universe?.timestamp),
     reportsByPlayer,
     moonsByPlayer,
     // Scan-chip value — the dossier gates its per-body ↻ links on it (a flag
@@ -4135,6 +4150,7 @@ export const _resetDashboardForTest = () => {
   lastHomeArrivalKey = '';
   lastProximityKey = '';
   activityObs = {};
+  goneMarks = {};
   compositeCache = null;
   scoreFieldCache = null;
   lastMapPaint = null;

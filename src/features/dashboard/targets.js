@@ -404,7 +404,7 @@ function playerCell(c, landing, ally) {
  * @param {Record<string, Record<string, PlanetReport>>} [args.reportsByPlayer]
  * @param {Record<string, Record<string, PlanetReport>>} [args.moonsByPlayer]
  *   MOON reports per player, keyed by the moon's planet "g:s:p" coord (own map —
- *   a shared one would clobber the planet's row). Dossier 🌙 status + coverage.
+ *   a shared one would clobber the planet's row). Dossier moon status + coverage.
  * @param {'planets'|'moons'|'both'} [args.scanBodies]  Scan-chip value — gates
  *   the dossier's per-body ↻ links (no flag for a body the FAB never proposes).
  * @param {number} [args.nowMs]
@@ -464,6 +464,8 @@ function playerCell(c, landing, ally) {
  *   capped list with a "beyond the cap" note (filters are bypassed upstream
  *   via opts.forceInclude). Without this, opening a player who sits outside
  *   the current view silently did nothing.
+ * @param {import('../../domain/goneBodies.js').GoneMap} [args.gone]  Live gone-body
+ *   marks (newer than the universe snapshot) — the dossier tags those rows.
  * @param {string} [args.linkBase]  Game origin for the selected universe (e.g.
  *   `https://s163-pl.ogame.gameforge.com`) — turns the dossier's per-body coords
  *   into in-game galaxy links.
@@ -514,6 +516,7 @@ export function renderTargets({
   onShowAnyway,
   pinIds,
   linkBase,
+  gone,
 }) {
   containerEl.textContent = '';
 
@@ -706,6 +709,7 @@ export function renderTargets({
       landing,
       scanBodies,
       linkBase,
+      gone,
       colspan: COLSPAN,
       open,
     });
