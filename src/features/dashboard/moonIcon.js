@@ -35,6 +35,8 @@ export const fillMoonIcons = (root = document) => {
   for (const el of root.querySelectorAll('img[data-moon-icon]')) {
     const img = /** @type {HTMLImageElement} */ (el);
     img.src = MOON_ICON_URL;
-    if (!img.alt) img.alt = 'moon';
+    // An explicit alt="" (decorative — the label next to it already says
+    // "moons") is kept; only a missing alt gets one.
+    if (!img.hasAttribute('alt')) img.alt = 'moon';
   }
 };
