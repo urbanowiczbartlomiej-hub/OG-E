@@ -2,6 +2,7 @@
 
 import { settingsStore } from '../state/settings.js';
 import { GAME } from '../lib/gameDom.js';
+import { readPlanetRowFit, writePlanetRowFit } from '../state/planetRowFit.js';
 import { createVisibilityObserver } from '../lib/visibilityObserver.js';
 
 // Contrast + legibility boost for two chronically painful AGR / OGame
@@ -649,44 +650,149 @@ export const installReadabilityBoost = () => {
     document.documentElement?.style.setProperty('--oge-touch-k', k.toFixed(3));
   };
 
+  // ─── Planet list that fits the window ─────────────────────────────
+  //
+  // Why it is not "measure once at DOMContentLoaded": every planet switch
+  // reloads the page, and at DOMContentLoaded the column above the list (game
+  // header, AGR's additions, late images) is not laid out yet — the list's top
+  // differed per reload, so did the fitted height, and the rows visibly jumped
+  // from the game's 52px to the fit. Now:
+  //   1. document_start applies the height remembered for this window height
+  //      (state/planetRowFit.js), so the first paint already has it — no jump.
+  //   2. Measurements while the page is still loading are only used when
+  //      nothing is remembered (first visit); otherwise the page is measured
+  //      once it has SETTLED (window `load`), and again whenever the layout
+  //      changes size afterwards (AGR injecting late, a new colony, resize).
+  //   3. Only a changed value is applied and remembered, so equal
+  //      measurements never touch the DOM.
+
+  /** Row height currently applied (px, 0 = game's own), `null` = none yet. */
+  /** @type {number | null} */
+  let appliedRowPx = null;
+
   /**
-   * Shrink the planet-list rows just enough for the whole list to fit the
-   * window (see the CSS note). Rows never go below {@link PLANET_ROW_MIN_PX}
-   * — past that the planet picture and coords stop fitting — and are never
-   * enlarged: with room to spare the game's own height stays.
+   * Apply a row height to `<html>`: `0` = leave the game's height.
    *
+   * @param {number} px
    * @returns {void}
    */
-  const syncPlanetRowHeight = () => {
+  const applyPlanetRowPx = (px) => {
+    if (px === appliedRowPx) return;
+    appliedRowPx = px;
     const root = document.documentElement;
-    const list = document.querySelector(GAME.PLANET_LIST);
-    const rows = list ? list.querySelectorAll('.smallplanet').length : 0;
-    let fit = PLANET_ROW_GAME_PX;
-    if (list && rows > 0) {
-      const top = list.getBoundingClientRect().top + (globalThis.scrollY ?? 0);
-      const room = window.innerHeight - top - PLANET_LIST_BOTTOM_GAP_PX;
-      // Each row carries a 1px bottom margin.
-      fit = Math.floor(room / rows) - 1;
-    }
-    if (fit >= PLANET_ROW_GAME_PX) {
+    if (!root) return;
+    if (px === 0) {
       root.classList.remove('oge-fit-planets');
       root.style.removeProperty('--oge-planet-row-h');
       return;
     }
-    root.style.setProperty('--oge-planet-row-h', `${Math.max(PLANET_ROW_MIN_PX, fit)}px`);
+    root.style.setProperty('--oge-planet-row-h', `${px}px`);
     root.classList.add('oge-fit-planets');
   };
+
+  /**
+   * Whether `el` sits inside a fixed / sticky box — then its top is relative
+   * to the viewport and must NOT be shifted by the page's scroll (a reload
+   * restores the scroll position, which used to change the fit).
+   *
+   * @param {Element} el
+   * @returns {boolean}
+   */
+  const inViewportBox = (el) => {
+    for (let n = /** @type {Element | null} */ (el); n && n !== document.body; n = n.parentElement) {
+      const pos = getComputedStyle(n).position;
+      if (pos === 'fixed' || pos === 'sticky') return true;
+    }
+    return false;
+  };
+
+  /**
+   * The row height that makes the whole list fit the window (px), `0` when it
+   * already fits at the game's own height, or `null` when the list is not
+   * there to measure. Rows never go below {@link PLANET_ROW_MIN_PX} — past
+   * that the planet picture and coords stop fitting — and are never enlarged.
+   * Independent of the rows' current height (only the list's TOP and the row
+   * count enter), so applying the result never changes the next measurement.
+   *
+   * @returns {number | null}
+   */
+  const measurePlanetRowPx = () => {
+    const list = document.querySelector(GAME.PLANET_LIST);
+    const rows = list ? list.querySelectorAll('.smallplanet').length : 0;
+    if (!list || rows === 0) return null;
+    const rect = list.getBoundingClientRect();
+    const top = rect.top + (inViewportBox(list) ? 0 : (globalThis.scrollY ?? 0));
+    const room = window.innerHeight - top - PLANET_LIST_BOTTOM_GAP_PX;
+    // Each row carries a 1px bottom margin.
+    const fit = Math.floor(room / rows) - 1;
+    return fit >= PLANET_ROW_GAME_PX ? 0 : Math.max(PLANET_ROW_MIN_PX, fit);
+  };
+
+  /** Whether `load` has fired — measurements before it are provisional. */
+  let pageSettled = document.readyState === 'complete';
+
+  /**
+   * Measure and apply. Before the page settled, a measurement is applied only
+   * when nothing was remembered (better than 52px rows overflowing), and is
+   * not remembered. After it settled, a changed value is applied + remembered.
+   *
+   * @returns {void}
+   */
+  const syncPlanetRowHeight = () => {
+    const px = measurePlanetRowPx();
+    if (px === null) return;
+    if (!pageSettled) {
+      if (appliedRowPx === null) applyPlanetRowPx(px);
+      return;
+    }
+    if (px !== appliedRowPx) applyPlanetRowPx(px);
+    writePlanetRowFit(window.innerHeight, px);
+  };
+
+  /** rAF handle of a pending re-measure, coalescing bursts of layout changes. */
+  let rowRaf = 0;
+  const scheduleRowSync = () => {
+    if (rowRaf) return;
+    rowRaf = requestAnimationFrame(() => {
+      rowRaf = 0;
+      syncPlanetRowHeight();
+    });
+  };
+
+  /** Re-measures on any later layout change (body box resize). */
+  /** @type {ResizeObserver | null} */
+  let rowObserver = null;
+
   const onPlanetsReady = () => syncPlanetRowHeight();
+  const onPageLoad = () => {
+    pageSettled = true;
+    syncPlanetRowHeight();
+    if (!rowObserver && typeof ResizeObserver === 'function' && document.body) {
+      rowObserver = new ResizeObserver(scheduleRowSync);
+      rowObserver.observe(document.body);
+    }
+  };
+  const onResize = () => {
+    // A different window height has its own remembered fit (or none yet).
+    const known = readPlanetRowFit(window.innerHeight);
+    if (known !== null) applyPlanetRowPx(known);
+    scheduleRowSync();
+  };
 
   const inject = () => {
     if (styleEl && styleEl.parentNode) return;
     syncTouchScale();
     window.addEventListener('resize', syncTouchScale);
+    // Remembered height first — before the planet bar is ever painted.
+    const known = readPlanetRowFit(window.innerHeight);
+    if (known !== null) applyPlanetRowPx(known);
     // The planet bar does not exist yet at document_start — measure once the
-    // DOM is there, and again whenever the window changes size.
+    // DOM is there (provisional), once the page has settled, then on change.
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onPlanetsReady);
     else syncPlanetRowHeight();
-    window.addEventListener('resize', syncPlanetRowHeight);
+    if (pageSettled) onPageLoad();
+    else window.addEventListener('load', onPageLoad);
+    window.addEventListener('resize', onResize);
     styleEl = document.createElement('style');
     styleEl.id = STYLE_ID;
     styleEl.textContent = CSS;
@@ -704,8 +810,14 @@ export const installReadabilityBoost = () => {
     styleEl = null;
     window.removeEventListener('resize', syncTouchScale);
     document.documentElement?.style.removeProperty('--oge-touch-k');
-    window.removeEventListener('resize', syncPlanetRowHeight);
+    window.removeEventListener('resize', onResize);
+    window.removeEventListener('load', onPageLoad);
     document.removeEventListener('DOMContentLoaded', onPlanetsReady);
+    rowObserver?.disconnect();
+    rowObserver = null;
+    if (rowRaf) cancelAnimationFrame(rowRaf);
+    rowRaf = 0;
+    appliedRowPx = null;
     document.documentElement?.classList.remove('oge-fit-planets');
     document.documentElement?.style.removeProperty('--oge-planet-row-h');
   };
