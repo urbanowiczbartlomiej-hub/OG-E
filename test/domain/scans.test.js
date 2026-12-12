@@ -26,6 +26,42 @@ describe('classifyPosition', () => {
     expect(result).toEqual({ status: 'empty' });
   });
 
+  it('ignores an Orion anomaly in an empty slot (deep-space placeholder player)', () => {
+    // Real payload shape: a planetType 4 body with no playerId, a fresh
+    // activity marker, and the slot's placeholder player 99999. Counted as a
+    // planet it read as `occupied` by player 99999.
+    const anomaly = {
+      planetType: 4, anomalyLevel: 575, difficulty: 2, despawnIn: 6026,
+      activity: { showActivity: 15, idleTime: null },
+    };
+    const result = classifyPosition(
+      { position: 2, planets: [anomaly], player: { playerId: 99999, playerName: 'Deep space' } },
+      123,
+    );
+    expect(result).toEqual({ status: 'empty' });
+  });
+
+  it('an anomaly sharing a player slot changes nothing about the slot', () => {
+    const player = { playerId: 207, playerName: 'Bob' };
+    const planet = { planetType: 1, activity: { showActivity: false } };
+    const moon = { planetType: 3, size: '8426', activity: { showActivity: false } };
+    const anomaly = { planetType: 4, anomalyLevel: 635, activity: { showActivity: 15, idleTime: null } };
+    // Either order — the anomaly's own fresh activity must not leak onto the planet.
+    const withFirst = classifyPosition({ position: 6, planets: [anomaly, planet, moon], player }, 123);
+    const withLast = classifyPosition({ position: 6, planets: [planet, moon, anomaly], player }, 123);
+    const without = classifyPosition({ position: 6, planets: [planet, moon], player }, 123);
+    expect(withFirst).toEqual(without);
+    expect(withLast).toEqual(without);
+  });
+
+  it('an anomaly beside destroyed remnants still reads abandoned', () => {
+    const result = classifyPosition(
+      { position: 4, planets: [{ isDestroyed: true }, { planetType: 4 }], player: { playerId: 99999, playerName: 'Deep space' } },
+      123,
+    );
+    expect(result.status).toBe('abandoned');
+  });
+
   it('classifies destroyed-only remnants as abandoned with the flag set', () => {
     // All planets destroyed → no live planet, but the remnant counts
     // as an observable scar → 'abandoned' (not plain 'empty') and the

@@ -367,6 +367,63 @@ describe('long-press (hold) gesture on a zone', () => {
   });
 });
 
+describe('hold preview (holdLabel)', () => {
+  /** @param {string | (() => string | null)} holdLabel @param {() => void} [onHold] */
+  const setup = (holdLabel, onHold = () => {}) => {
+    const btn = createButton({
+      id: 'oge-test-hp',
+      title: 'Hold preview',
+      ringId: 'oge-ring-hp',
+      size: 80,
+      fontScale: 0.14,
+      posKey: 'oge_test_hp_pos',
+      holdMs: 400, // reveal after min(250, 400/4) = 100 ms
+      zones: [{ key: 'z', id: 'oge-test-hp', bg: 'teal', onTap: () => {}, onHold, holdLabel }],
+    });
+    if (!btn) throw new Error('button did not mount');
+    btn.setText('z', 'Exped');
+    const zone = /** @type {HTMLElement} */ (document.getElementById('oge-test-hp'));
+    const label = () => /** @type {HTMLElement} */ (zone.querySelector('.oge-btn-label')).textContent;
+    return { btn, zone, label };
+  };
+  const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
+
+  it('a quick tap never shows the keyword', async () => {
+    const { zone, label } = setup('Skip');
+    zone.dispatchEvent(new PointerEvent('pointerdown', { clientX: 0, clientY: 0 }));
+    await wait(30);
+    zone.dispatchEvent(new PointerEvent('pointerup'));
+    await wait(120);
+    expect(label()).toBe('Exped');
+  });
+
+  it('shows the keyword while held and restores the label when let go early', async () => {
+    const { zone, label } = setup('Skip');
+    zone.dispatchEvent(new PointerEvent('pointerdown', { clientX: 0, clientY: 0 }));
+    await wait(150);
+    expect(label()).toBe('Skip');
+    zone.dispatchEvent(new PointerEvent('pointerup'));
+    expect(label()).toBe('Exped');
+  });
+
+  it('keeps a repaint made by onHold instead of restoring the old label', async () => {
+    /** @type {any} */ let api = null;
+    const { btn, zone, label } = setup('Skip', () => api.setText('z', 'Next'));
+    api = btn;
+    zone.dispatchEvent(new PointerEvent('pointerdown', { clientX: 0, clientY: 0 }));
+    await wait(450);
+    expect(label()).toBe('Next');
+  });
+
+  it('a function returning null shows no preview', async () => {
+    const { zone, label } = setup(() => null);
+    zone.dispatchEvent(new PointerEvent('pointerdown', { clientX: 0, clientY: 0 }));
+    await wait(150);
+    expect(label()).toBe('Exped');
+    zone.dispatchEvent(new PointerEvent('pointerup'));
+  });
+});
+
 describe('eventbox readiness gate (gateUntilEventBox)', () => {
   afterEach(() => {
     location.search = '';

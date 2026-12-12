@@ -51,6 +51,7 @@ vi.mock('../../src/features/shared/button.js', () => ({
       el: document.createElement('div'),
       paintLines: vi.fn(),
       setProgress: vi.fn(),
+      setDim: vi.fn(),
       resize: vi.fn(),
       dispose: vi.fn(),
     };
@@ -71,7 +72,9 @@ const readFleetReminders = vi.hoisted(() =>
 vi.mock('../../src/state/fleetReminders.js', () => ({ readFleetReminders }));
 
 import { installGuardian, _resetGuardianForTest } from '../../src/features/alarmClock/guardian.js';
-import { EVENT_BOX_LOADED_EVENT, FLEET_REMINDER_CHANGED_EVENT } from '../../src/lib/ogeEvents.js';
+import {
+  EVENT_BOX_LOADED_EVENT, FLEET_REMINDER_CHANGED_EVENT, ALARM_CLOCK_SYNCED_EVENT,
+} from '../../src/lib/ogeEvents.js';
 import { settingsStore } from '../../src/state/settings.js';
 
 /**
@@ -225,8 +228,37 @@ describe('installGuardian — tap (ack + navigate)', () => {
     ringsIn('1:2:3:1', 60); // time has passed: one minute to go
     zone().onTap();
     expect(ack).toHaveBeenCalledWith('1:2:3:1');
-    const texts = lastBtn().paintLines.mock.calls.at(-1)[1].map(/** @param {{ text: string }} l */ (l) => l.text);
-    expect(texts[1]).toContain('+10m'); // the face shows what the tap did
+    /** @returns {string[]} */
+    const texts = () => lastBtn().paintLines.mock.calls.at(-1)[1].map(/** @param {{ text: string }} l */ (l) => l.text);
+    // Greyed "Wait…" until the sync carries the push-back to ntfy …
+    expect(texts()[0]).toBe('Wait…');
+    expect(lastBtn().setDim).toHaveBeenLastCalledWith('g', true);
+    // … a tap meanwhile is swallowed (no second ntfy message, no navigation).
+    zone().onTap();
+    expect(ack).toHaveBeenCalledTimes(1);
+
+    document.dispatchEvent(new CustomEvent(ALARM_CLOCK_SYNCED_EVENT));
+    expect(texts()[1]).toContain('+10m'); // the confirmation shows what the tap did
+    expect(lastBtn().setDim).toHaveBeenLastCalledWith('g', true); // still greyed: done
+  });
+
+  it('a push-back with no sync answer gives the button back after 20 s', () => {
+    vi.useFakeTimers();
+    try {
+      // Not due at install (the page-load look would push it back itself) …
+      ringsIn('1:2:3:1', 15 * 60);
+      readFleetReminders.mockReturnValue([landed({ bodyKey: '1:2:3:1' })]);
+      installGuardian({ ack: vi.fn() });
+      ringsIn('1:2:3:1', 60); // … due by the time of the tap
+      zone().onTap();
+      expect(lastBtn().setDim).toHaveBeenLastCalledWith('g', true);
+      vi.advanceTimersByTime(20_000);
+      expect(lastBtn().setDim).toHaveBeenLastCalledWith('g', false);
+      const texts = lastBtn().paintLines.mock.calls.at(-1)[1].map(/** @param {{ text: string }} l */ (l) => l.text);
+      expect(texts[0]).not.toBe('Wait…');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('follows the MOON link when the body type is 3', () => {
@@ -326,6 +358,12 @@ describe('installGuardian — long-press (dismiss)', () => {
     readFleetReminders.mockReturnValue([landed({ bodyKey: '1:2:3:1' })]);
     installGuardian({});
     expect(lastBtn().cfg.holdMs).toBe(1500);
+  });
+
+  it('names its hold "Cancel" for the hold preview', () => {
+    readFleetReminders.mockReturnValue([landed({ bodyKey: '1:2:3:1' })]);
+    installGuardian({});
+    expect(zone().holdLabel).toBe('Cancel');
   });
 });
 

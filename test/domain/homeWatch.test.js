@@ -58,6 +58,12 @@ describe('systemOccupants', () => {
     expect(occs).toEqual([{ id: 207, position: 3 }]);
   });
 
+  it('never counts the deep-space placeholder player (99999) as an occupant', () => {
+    // Scans stored before the ingest dropped Orion anomalies carry the
+    // anomaly's slot as occupied by the placeholder.
+    expect(systemOccupants({ 2: occ(99999), 9: occ(207) })).toEqual([{ id: 207, position: 9 }]);
+  });
+
   it('is empty for an unscanned system or a system of only empties', () => {
     expect(systemOccupants(undefined)).toEqual([]);
     expect(systemOccupants({ 1: empty, 2: empty })).toEqual([]);

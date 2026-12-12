@@ -412,6 +412,15 @@ describe('renderSpy', () => {
       .toBeNull();
   });
 
+  it('a Look names just the system — no body count on the second line', () => {
+    const p = renderSpyP(/** @type {any} */ ({
+      proposal: 'look', candidate: null, remaining: 3, hasSources: true,
+      look: { galaxy: 4, system: 151, bodies: 3 },
+    }));
+    expect(p.text).toBe('Look');
+    expect(p.subtext).toBe('[4:151]');
+  });
+
   it("a 'probe' proposal with no candidate → null rather than a done face", () => {
     expect(renderSpy({ proposal: 'probe', candidate: null, look: null, remaining: 0, hasSources: true }))
       .toBeNull();

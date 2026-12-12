@@ -13,6 +13,7 @@ import {
   isCycleStart,
   chooseExpeditionStartCp,
   shouldOfferSetNtfy,
+  NTFY_SET_LABEL,
   countUnseenExpeditions,
 } from '../../src/features/sendExpedition/pure.js';
 
@@ -110,6 +111,12 @@ describe('sendExpedition — chooseExpeditionStartCp (pure)', () => {
         fallbackCp: null,
       }),
     ).toBeNull();
+  });
+});
+
+describe('"Set ntfy" confirmation copy', () => {
+  it('says the outcome as one keyword', () => {
+    expect(NTFY_SET_LABEL).toBe('Success');
   });
 });
 
