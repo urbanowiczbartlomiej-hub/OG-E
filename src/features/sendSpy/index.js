@@ -355,6 +355,16 @@ const openDashboardSpyglass = () => {
 };
 
 /**
+ * Unread home-watch news the "seen" hold would retire. In the optimistic
+ * window the snapshot is still empty, so the mirror is the only thing that
+ * knows there is news — trust it there. `markHomeArrivalsSeen` re-reads
+ * storage itself, so it is authoritative either way.
+ *
+ * @returns {number}
+ */
+const homeUnreadForHold = () => (homeSnapshotReady ? homeUnreadNow(Date.now()) : readSpyHomeUnread());
+
+/**
  * Long-press on the Spyglass satellite — "I have already seen who moved in".
  * Stamps the open arrivals as seen (the same `shownAt` the dashboard writes when
  * it paints them), clears the localStorage mirror so the next load does not
@@ -373,13 +383,7 @@ const openDashboardSpyglass = () => {
  * @returns {void}
  */
 const handleSeen = () => {
-  // In the optimistic window the snapshot is still empty, so the mirror is the
-  // only thing that knows there is news — trust it there. `markHomeArrivalsSeen`
-  // re-reads storage itself, so it is authoritative either way.
-  const unread = homeSnapshotReady
-    ? homeUnreadNow(Date.now())
-    : readSpyHomeUnread();
-  if (unread === 0) return;
+  if (homeUnreadForHold() === 0) return;
   writeSpyHomeUnread(0);
   void (async () => {
     try {
@@ -1074,6 +1078,8 @@ export const installSendSpy = () => {
           // Long-press = "seen it" for the home-watch nudge; a no-op in every
           // other state (see handleSeen).
           onHold: handleSeen,
+          // Previewed only when the hold would retire something.
+          holdLabel: () => (homeUnreadForHold() > 0 ? 'Seen' : null),
         },
       ],
     });

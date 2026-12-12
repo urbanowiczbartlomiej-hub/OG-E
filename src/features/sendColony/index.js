@@ -1267,6 +1267,7 @@ export const installSendColony = () => {
           glyph: LANDER_GLYPH,
           onTap: () => void onSendClick(),
           onHold: onSendHold,
+          holdLabel: 'Skip',
         },
       ],
     });

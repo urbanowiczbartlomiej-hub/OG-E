@@ -469,7 +469,9 @@ export function renderSpy(ctx, preflight) {
     const l = ctx.look;
     return {
       text: 'Look',
-      subtext: `[${l.galaxy}:${l.system}]${l.bodies > 1 ? ` ×${l.bodies}` : ''}`,
+      // Just the system — how many watched bodies it holds is not worth a
+      // glance (the look refreshes them all either way).
+      subtext: `[${l.galaxy}:${l.system}]`,
       // Re-look nudge / account sweep: say WHY this look matters (it settles
       // or unlocks a strike verdict) instead of the generic remaining count.
       // The hint NAMES THE FEATURE that queued this look. A bare count (or the

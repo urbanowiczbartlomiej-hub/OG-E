@@ -84,8 +84,11 @@ export const ALL_MAXED_LABEL = 'All sent';
  */
 export const SET_NTFY_LABEL = 'Set ntfy';
 
-/** Brief confirmation after "Set ntfy" reached ntfy. */
-export const NTFY_SET_LABEL = 'Ntfy set';
+/**
+ * Brief confirmation after "Set ntfy" reached ntfy — painted DIMMED (like the
+ * "Wait…" before it): the tap's work is over, nothing more to do here.
+ */
+export const NTFY_SET_LABEL = 'Success';
 
 /**
  * How long "Set ntfy" waits for the alarm clock's answer before giving the
@@ -101,7 +104,7 @@ export const SET_NTFY_WAIT_MS = 20_000;
  * `unseen` is what lets the button switch straight from the last send to
  * "Set ntfy" instead of first showing "All sent" until a sync lands; if the
  * new expedition only joined a wave that is already set, the next sync
- * withdraws the offer (and a tap meanwhile just answers "Ntfy set").
+ * withdraws the offer (and a tap meanwhile just answers "Success").
  *
  * @param {{ masterEnabled: boolean, phone: boolean, armable: number, unseen: number }} s
  * @returns {boolean}

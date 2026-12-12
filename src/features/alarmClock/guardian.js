@@ -88,6 +88,19 @@ let navArmed = false;
 let unsubClock = /** @type {(() => void) | null} */ (null);
 /** Timer that disarms the two-step navigation and repaints to the idle face. */
 let navTimer = /** @type {ReturnType<typeof setTimeout> | null} */ (null);
+/**
+ * A tap pushed the alarm back and the button waits (greyed "Wait…") for the
+ * sync that carries it to ntfy. The body it is about, or null when not waiting.
+ */
+let extending = /** @type {BareFleet | null} */ (null);
+/** Gives the tap back if no sync answers in {@link EXTEND_WAIT_MS}. */
+let extendTimer = /** @type {ReturnType<typeof setTimeout> | null} */ (null);
+/**
+ * How long a push-back waits for the sync before giving up the "Wait…". The
+ * ring time is already shown optimistically and the producer keeps retrying on
+ * its own, so the fallback is simply the ordinary face.
+ */
+const EXTEND_WAIT_MS = 20_000;
 
 /**
  * Navigate to the bare fleet's body's FLEET-DISPATCH page (ready to re-save) via
@@ -282,6 +295,9 @@ const dismissPrimary = () => {
     clearTimeout(navTimer);
     navTimer = null;
   }
+  cancelExtend();
+  faceMode = 'idle';
+  btn?.setDim('g', false);
   dismissFn(t.bodyKey); // hold = "it's gone"
   refresh();
 };
@@ -301,16 +317,56 @@ const ackOrNavigate = (t) => {
     navigateToBody(t);
     return;
   }
-  ackSnoozed = snoozeIfDue(t);
+  // The tap pushed the alarm back: that costs an ntfy message, so — like every
+  // other button that waits on a round-trip — grey out on "Wait…" until the
+  // sync lands, and only then confirm (see onSynced).
+  if (snoozeIfDue(t)) {
+    extending = t;
+    paintMode('busy', t);
+    btn?.setDim('g', true);
+    cancelExtendTimer();
+    extendTimer = setTimeout(() => {
+      extendTimer = null;
+      extending = null;
+      btn?.setDim('g', false);
+      paintMode('idle');
+    }, EXTEND_WAIT_MS);
+    return;
+  }
+  armAck(t, false);
+};
+
+/**
+ * The `acked` face for ~5 s: a second tap in that window navigates. After a
+ * push-back (`snoozed`) the face is the confirmation — greyed like the
+ * "Wait…" it replaces (the work is done); it un-greys when it times out.
+ *
+ * @param {BareFleet} t
+ * @param {boolean} snoozed
+ */
+const armAck = (t, snoozed) => {
+  ackSnoozed = snoozed;
   navArmed = true;
   paintMode('acked', t);
+  btn?.setDim('g', snoozed);
   if (navTimer) clearTimeout(navTimer);
   navTimer = setTimeout(() => {
     navTimer = null;
     navArmed = false;
     ackSnoozed = false;
+    btn?.setDim('g', false);
     paintMode('idle');
   }, 5000);
+};
+
+const cancelExtendTimer = () => {
+  if (extendTimer) { clearTimeout(extendTimer); extendTimer = null; }
+};
+
+/** Drop a pending push-back wait (hold, teardown). */
+const cancelExtend = () => {
+  cancelExtendTimer();
+  extending = null;
 };
 
 /**
@@ -326,7 +382,7 @@ const ackOrNavigate = (t) => {
  * @returns {Promise<void>}
  */
 const handleGuardianTap = async () => {
-  if (busy) return;
+  if (busy || extending) return;
   const t = bare[0];
   if (!t) return;
 
@@ -411,6 +467,8 @@ const render = () => {
             glyph: LIGHTHOUSE_GLYPH,
             onTap: () => void handleGuardianTap(),
             onHold: dismissPrimary,
+            // The faces already say "hold cancel" — the hold shows that word.
+            holdLabel: 'Cancel',
           },
         ],
       });
@@ -452,7 +510,16 @@ const refresh = () => {
 };
 
 /** Repaint after a sync — only the idle face; a send in progress keeps its own. */
-const onSynced = () => { if (faceMode === 'idle') paint(); };
+const onSynced = () => {
+  // A push-back was waiting for exactly this: confirm it (new ring time, +Nm).
+  if (extending) {
+    const t = extending;
+    cancelExtend();
+    armAck(t, true);
+    return;
+  }
+  if (faceMode === 'idle') paint();
+};
 
 /** @type {(() => void) | null} */
 let installed = null;
@@ -498,6 +565,7 @@ export const installGuardian = ({ dismiss, ack } = {}) => {
     document.removeEventListener(ALARM_CLOCK_SYNCED_EVENT, onSynced);
     faceMode = 'idle';
     ackSnoozed = false;
+    cancelExtend();
     seenThisPage.clear();
     unsubSettings();
     if (unsubClock) {

@@ -327,6 +327,9 @@ export const installSendExpedition = () => {
    */
   const paintCapLabel = (btn, label, bg = BG_MAX) => {
     if (capLabelTimer !== null) clearTimeout(capLabelTimer);
+    // A transient never inherits the dim of the one before it (the dimmed
+    // "Success"); a Phase 2 lock keeps its own dim.
+    if (!busy) controller?.setDim('main', false);
     setLabel(btn, label);
     controller?.setBg('main', bg);
     // Both the hard error (BG_ERROR — 'Max fleets') and the amber "nothing to
@@ -338,6 +341,7 @@ export const installSendExpedition = () => {
       setLabel(btn, BUTTON_TEXT);
       controller?.setBg('main', BG_IDLE);
       controller?.setError(false);
+      if (!busy) controller?.setDim('main', false);
     }, MAX_LABEL_MS);
   };
 
@@ -390,7 +394,10 @@ export const installSendExpedition = () => {
     setNtfyWaiting = false;
     clearSetNtfyTimer();
     setLabel(btn, SET_NTFY_LABEL);
-    controller?.setBg('main', BG_MAX);
+    // An offer, not a verdict: the module's own colour at full strength —
+    // amber means "nothing to send", which this is not.
+    controller?.setBg('main', BG_IDLE);
+    controller?.setDim('main', false);
     controller?.setError(false);
   };
 
@@ -399,6 +406,7 @@ export const installSendExpedition = () => {
     setNtfyMode = false;
     setNtfyWaiting = false;
     clearSetNtfyTimer();
+    controller?.setDim('main', false);
   };
 
   /**
@@ -411,7 +419,9 @@ export const installSendExpedition = () => {
   const handleSetNtfyTap = (btn) => {
     if (setNtfyWaiting) return;
     setNtfyWaiting = true;
-    setLabel(btn, 'Wait...');
+    // The same greyed "Wait…" every other button shows while it works.
+    setLabel(btn, 'Wait…');
+    controller?.setDim('main', true);
     controller?.setError(false);
     document.dispatchEvent(new CustomEvent(ARM_WAVES_EVENT));
     clearSetNtfyTimer();
@@ -438,6 +448,8 @@ export const installSendExpedition = () => {
         leaveSetNtfy();
         btn.title = '';
         paintCapLabel(/** @type {HTMLButtonElement} */ (btn), NTFY_SET_LABEL, BG_IDLE);
+        // Done — greyed like the "Wait…" it replaces; the restore un-dims.
+        controller?.setDim('main', true);
       }
       return;
     }
@@ -915,6 +927,7 @@ export const installSendExpedition = () => {
           glyph: COMET_GLYPH,
           onTap: () => void handleClick(/** @type {HTMLButtonElement} */ (controller?.el)),
           onHold: handleSkip,
+          holdLabel: 'Skip',
         },
       ],
     });

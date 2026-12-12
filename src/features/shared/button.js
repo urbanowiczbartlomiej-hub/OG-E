@@ -78,6 +78,12 @@ export const LABEL_CLASS = 'oge-btn-label';
  * @property {string} bg                   initial rim/state colour (used as CSS --rim).
  * @property {(ev: MouseEvent) => void} onTap
  * @property {() => void} [onHold]         present ⇒ enables long-press on this zone.
+ * @property {string | (() => string | null)} [holdLabel]  the keyword the zone
+ *                                         SHOWS while held ("Skip", "Cancel"):
+ *                                         what letting the hold finish will do.
+ *                                         A function is asked at press time;
+ *                                         null ⇒ the hold would do nothing now,
+ *                                         so no preview.
  * @property {'top' | 'left' | 'right'} [sector]  which third of a `layout: 'y'`
  *                                         button this zone fills (ignored otherwise).
  * @property {string} [glyph]              inner SVG markup of the glass node
@@ -606,6 +612,54 @@ export const createButton = (cfg) => {
     // Hide again so the round line-cap doesn't leave a stray dot (Chrome).
     if (chargeArc) chargeArc.style.visibility = 'hidden';
   };
+  // ── hold preview: say WHAT the hold will do ─────────────────────────────
+  // The charge arc alone says "something is loading", not what. So a zone
+  // that names its hold (`holdLabel`) swaps its label to that keyword once the
+  // press outlasts a tap; the arc still says how long. Letting go early
+  // restores the label untouched. The previous label nodes are parked, not
+  // re-rendered, so whatever the feature painted comes back exactly — unless
+  // the feature repainted in the meantime (or in its onHold), in which case
+  // its newer paint is kept.
+  /**
+   * @typedef {object} HoldPreview
+   * @property {string} key
+   * @property {ChildNode[] | null} parked  label nodes while the keyword shows.
+   * @property {ChildNode | null} marker    the keyword’s own first node.
+   * @property {number | null} revealTimer
+   */
+  /** @type {HoldPreview | null} */
+  let preview = null;
+  // Long enough that an ordinary tap never flickers the label; short enough
+  // that the word is up well before a 2 s hold is half done.
+  const revealMs = Math.min(250, holdMs / 4);
+
+  /** Put the label back (if the keyword is still what the zone shows). */
+  const endPreview = () => {
+    const p = preview;
+    if (!p) return;
+    preview = null;
+    if (p.revealTimer !== null) clearTimeout(p.revealTimer);
+    const span = labelEls.get(p.key);
+    if (span && p.parked && p.marker && span.firstChild === p.marker) span.replaceChildren(...p.parked);
+  };
+  /** @param {ZoneConfig} z */
+  const startPreview = (z) => {
+    endPreview();
+    const text = typeof z.holdLabel === 'function' ? z.holdLabel() : z.holdLabel;
+    if (!text) return;
+    /** @type {HoldPreview} */
+    const p = { key: z.key, parked: null, marker: null, revealTimer: null };
+    p.revealTimer = window.setTimeout(() => {
+      p.revealTimer = null;
+      const span = labelEls.get(p.key);
+      if (!span) return;
+      p.parked = [...span.childNodes];
+      renderLines(span, labelLines({ main: text }));
+      p.marker = span.firstChild;
+    }, revealMs);
+    preview = p;
+  };
+
   /** @param {HTMLElement} _zone */
   const startSweep = (_zone) => {
     stopSweep();
@@ -624,6 +678,7 @@ export const createButton = (cfg) => {
       holdTimer = null;
     }
     stopSweep();
+    endPreview();
   };
 
   // Readiness/disabled flag — set via setDisabled (the eventbox gate drives
@@ -673,12 +728,15 @@ export const createButton = (cfg) => {
         pressX = e.clientX;
         pressY = e.clientY;
         clearHold();
+        startPreview(z);
         startSweep(el);
         holdTimer = window.setTimeout(() => {
           holdTimer = null;
           holdFired = true;
           stopSweep();
           /** @type {() => void} */ (z.onHold)();
+          // After onHold, so a repaint it made wins over the parked label.
+          endPreview();
         }, holdMs);
       });
       el.addEventListener('pointermove', (e) => {

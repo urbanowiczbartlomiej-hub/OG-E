@@ -1264,6 +1264,7 @@ export const installDailyRun = () => {
           bg: BG_COLLECT,
           onTap: onCollectClick,
           onHold: onSetTargetClick,
+          holdLabel: 'Target',
           sector: 'right',
         },
         {
