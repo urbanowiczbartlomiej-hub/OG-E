@@ -4,6 +4,37 @@ All notable changes to this project will be documented here. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 version numbers follow [Semantic Versioning](https://semver.org).
 
+## [1.81.0] — 2026-12-12
+
+### Added
+
+- **A long press says what it will do.** Hold a button and, once the press is
+  longer than a tap, its label changes to the action you are about to trigger:
+  **Skip** on Expedition and Colony, **Cancel** on Fleet reminder, **Seen** on
+  Spyglass (only when there is news to dismiss), **Target** on the Daily Run
+  collect zone. Let go early and the label comes back.
+
+### Changed
+
+- **Expedition "Set ntfy" behaves like every other button.** The offer uses the
+  button's own blue instead of the amber "nothing to send" colour. After the
+  tap the button greys out on **Wait…**, then shows a greyed **Success** once
+  the reminders are set (this used to say "Ntfy set").
+- **Fleet reminder: pushing the alarm back waits for the answer.** A tap that
+  pushes the phone alarm back greys the button out on **Wait…** until the
+  change reaches ntfy, then shows the new ring time. A second tap meanwhile no
+  longer sends another message.
+- **Spyglass Look shows just the system.** The ×2 / ×3 body count after the
+  coordinates is gone.
+
+### Fixed
+
+- **Orion anomalies are no longer reported as new neighbours.** The galaxy view
+  lists an anomaly like a planet in an otherwise empty slot, so Spyglass took it
+  for a player who had just moved into your system. Anomalies are now ignored
+  when reading the galaxy view. A neighbour alert you already got for one
+  expires as usual, or a long press on Spyglass (**Seen**) clears it now.
+
 ## [1.80.0] — 2026-12-08
 
 ### Added
