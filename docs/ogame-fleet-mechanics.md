@@ -473,6 +473,39 @@ Authoritative logic lives in `pure.js`; this is the summary.
 The markers are purely passive: every byte is read from the event list OGame
 itself renders. OG-E never queries the server.
 
+## Galaxy view — what one slot can hold (`galaxyContent`)
+
+The galaxy view's `fetchSolarSystemData` answer lists every position 1..15 as
+`{ position, planets: [...], player, availableMissions, positionFilters }`.
+`planets[]` holds every space object at that position, discriminated by
+`planetType`:
+
+| `planetType` | Object | Notes |
+|---|---|---|
+| 1 | planet | carries `playerId`, `activity` |
+| 2 | debris field | never a colony |
+| 3 | moon | carries `playerId`, `activity`, diameter in `size` (a string) |
+| 4 | **Orion anomaly** | no `playerId`; `anomalyLevel`, `anomalyLevelColor`, `difficulty`, `isPvp`, `despawnIn` (seconds), its own `activity`, `availableMissions` |
+
+An **empty** position still carries a `player` block: the placeholder
+`{ playerId: 99999, playerName: <localised "deep space"> }` (Polish: "Bezgraniczna
+dal"). It is never a real player.
+
+**Orion anomalies (game version with Orion, 2026-12).** An anomaly is a
+temporary space object that belongs to no one. Two shapes were observed:
+
+- **In an empty slot:** `planets` holds only the anomaly, `player` is the 99999
+  placeholder and `positionFilters` still reads empty. The anomaly can show a
+  fresh activity marker (`showActivity: 15`).
+- **Sharing a player's slot:** the planet and moon come first, the anomaly last.
+  `player` is the real owner and the anomaly still has no `playerId`.
+
+*Wrong intuition, corrected:* "every live entry in `planets[]` is somebody's
+body". It held until Orion. Counting an anomaly as a planet makes an empty slot
+read as colonised by player 99999 (a stranger "moving in"). It also lets the
+anomaly's activity marker stand in for a planet's whenever it is listed first.
+An anomaly must be dropped from `planets[]` before the slot is classified.
+
 ## The activity marker ("aktywka") — exact encoding
 
 Confirmed on live payloads (2026-07-04); consumed by the Spyglass routine
