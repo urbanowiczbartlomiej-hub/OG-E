@@ -24,7 +24,7 @@
  * The "deep space / unoccupied" placeholder the game attaches to empty
  * slots. Never a real neighbour — {@link extractPlayerMeta} drops it.
  */
-const SENTINEL_PLAYER_ID = 99999;
+export const SENTINEL_PLAYER_ID = 99999;
 
 /**
  * A player's alliance, as far as the galaxy view exposes it.

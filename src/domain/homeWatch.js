@@ -33,6 +33,7 @@
 // Pure: no DOM, no storage, no Date.now() — the `domain/` contract.
 
 import { stalenessWeight } from './scanPriority.js';
+import { SENTINEL_PLAYER_ID } from './players.js';
 
 /**
  * Home looks outrank patrol looks (0.5) and sit at the top of the ordinary look
@@ -153,6 +154,10 @@ export const systemOccupants = (posMap, ownId = null) => {
     if (!cell || cell.status === 'mine') continue;
     const id = cell.player && typeof cell.player.id === 'number' ? cell.player.id : null;
     if (id == null || (ownId != null && id === ownId)) continue;
+    // The deep-space placeholder is nobody. Scans stored before the ingest
+    // learned to drop Orion anomalies carry it as the "owner" of the anomaly's
+    // slot — without this it would read as a stranger moving in.
+    if (id === SENTINEL_PLAYER_ID) continue;
     const p = Number(pos);
     if (!Number.isFinite(p)) continue;
     out.push({ id, position: p });

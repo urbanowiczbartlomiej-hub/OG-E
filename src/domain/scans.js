@@ -163,8 +163,12 @@
  *   size?: number | string,
  *   activity?: unknown,
  * }>} [planets] Zero-or-more space-object entries. In current payloads
- *   `planetType` discriminates: 1 = planet, 2 = debris field, 3 = moon
- *   (moons additionally carry their diameter in `size`, as a string).
+ *   `planetType` discriminates: 1 = planet, 2 = debris field, 3 = moon,
+ *   4 = Orion anomaly (moons additionally carry their diameter in `size`,
+ *   as a string). An anomaly is a temporary, player-less space object
+ *   (`anomalyLevel`, `difficulty`, `despawnIn`; the slot keeps the deep-space
+ *   placeholder player 99999) — {@link classifyPosition} ignores it, so it
+ *   never reads as a colony.
  *   Older shapes used `isMoon`/`luna`/`debris` instead — both are
  *   honoured. A slot is observable as empty when this is missing OR
  *   empty-after-filter.
@@ -249,6 +253,9 @@ export const parseActivity = (activity) => {
   return null;
 };
 
+/** `planets[].planetType` of an Orion anomaly (see {@link GalaxyContentEntry}). */
+const PLANET_TYPE_ANOMALY = 4;
+
 /**
  * Classify one `galaxyContent` entry into our {@link Position} shape.
  *
@@ -318,7 +325,13 @@ export const parseActivity = (activity) => {
  *   the {@link Position} typedef for which fields are present when.
  */
 export const classifyPosition = (entry, ownPlayerId) => {
-  const planets = entry.planets || [];
+  // An Orion anomaly (`planetType: 4`) sits in an otherwise empty slot under
+  // the deep-space placeholder player (99999), with its own fresh-activity
+  // marker. It is nobody's body: counted as a planet it read as `occupied`
+  // by "player 99999" — a stranger moving in next door. Drop it before
+  // anything looks at the slot, so the slot classifies exactly as it would
+  // without the anomaly (empty, or whatever else it holds).
+  const planets = (entry.planets || []).filter((p) => p.planetType !== PLANET_TYPE_ANOMALY);
   const player = entry.player || null;
   // A debris field rides in `planets[]` as `planetType: 2` in current
   // payloads — it is never a colony, so it must not count as a live
