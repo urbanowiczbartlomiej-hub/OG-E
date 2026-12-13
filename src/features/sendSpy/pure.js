@@ -102,6 +102,10 @@ export const BG_SPY_STRIKE = '#d1571f';
  * @property {number} galaxy
  * @property {number} system
  * @property {number} bodies   How many needs-sight bodies the visit covers.
+ * @property {number[]} [positions]  Slots (1–15) of those bodies, ascending and
+ *   deduped (a planet and its moon share one row) — what the galaxy view marks
+ *   when the tap lands there. Absent when the look watches the system, not a
+ *   body list (home / patrol).
  * @property {string} [why]
  * @property {boolean} [recheck]  An ambiguous-moon re-look window is open here
  *   (fleetLanding) — the Look face words the nudge instead of the "N left" count.
@@ -344,6 +348,9 @@ export function deriveSpy(env) {
         galaxy: lookTop.galaxy,
         system: lookTop.system,
         bodies: lookTop.bodies.length,
+        ...(lookTop.bodies.length
+          ? { positions: [...new Set(lookTop.bodies.map((b) => b.position))].sort((a, b) => a - b) }
+          : {}),
         ...(lookTop.why ? { why: lookTop.why } : {}),
         ...(lookTop.recheck ? { recheck: true } : {}),
         ...(lookTop.sweep ? { sweep: true } : {}),

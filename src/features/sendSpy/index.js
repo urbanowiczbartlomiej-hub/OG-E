@@ -75,6 +75,8 @@ import { installFabSettingsLifecycle } from '../shared/fabSettingsLifecycle.js';
 import { setFabModuleAlert } from '../shared/unifiedFab.js';
 import { getApiContext, subscribeApiContext } from '../shared/apiContextStore.js';
 import { parseCurrentGalaxyView } from '../shared/galaxyView.js';
+import { writeSpyLookMark } from '../../state/spyLookMark.js';
+import { installLookMark, refreshLookMark } from './lookMark.js';
 import { navigateGalaxyInPage } from '../shared/galaxyNav.js';
 import { SHIP_ESPIONAGE_PROBE, TARGET_PLANET, TARGET_MOON, MISSION_ESPIONAGE } from '../../domain/rules.js';
 import { OWNER_SPY } from '../../domain/fleetOwnership.js';
@@ -319,6 +321,28 @@ const homeAlerts = (nowMs) => {
     if (cur == null || at > cur) out.set(a.system, at);
   }
   return out;
+};
+
+/**
+ * Note which rows a Look tap is about, for the galaxy-row marker (lookMark.js):
+ * the watched bodies the plan named, plus any newcomer still open in the arrival
+ * log for that system (a home look carries no body list — the stranger IS the
+ * point). Nothing to mark → no note, so a routine sweep leaves the view plain.
+ * @param {import('./pure.js').SpyLook} look
+ * @returns {void}
+ */
+const noteLookRows = (look) => {
+  /** @type {Array<{ position: number, kind: 'watch' | 'new' }>} */
+  const rows = (look.positions || []).map((position) => ({ position, kind: /** @type {const} */ ('watch') }));
+  const sysKey = `${look.galaxy}:${look.system}`;
+  for (const a of openHomeArrivals(homeSnapshot, Date.now())) {
+    if (a.system !== sysKey) continue;
+    const position = Number(String(a.coord).split(':')[2]);
+    if (Number.isInteger(position)) rows.push({ position, kind: 'new' });
+  }
+  if (!rows.length) return;
+  writeSpyLookMark({ galaxy: look.galaxy, system: look.system, rows, at: Date.now() });
+  refreshLookMark();
 };
 
 /**
@@ -939,6 +963,7 @@ const onSpyClick = async () => {
   // the rings and the button self-advances — no queue state, no auto-paging.
   if (ctx.proposal === 'look' && ctx.look) {
     const l = ctx.look;
+    noteLookRows(l);
     if (!parseCurrentGalaxyView() || !navigateGalaxyInPage(l.galaxy, l.system)) {
       location.href = ingameComponentUrl(location.href, 'galaxy', {
         galaxy: l.galaxy, system: l.system,
@@ -1048,6 +1073,7 @@ export const installSendSpy = () => {
   if (installed) return installed.dispose;
 
   installFleetCourier();
+  const disposeLookMark = installLookMark();
   // Start the arrival-log read NOW, not on the first derive: the derive is
   // gated behind the apiContext handoff, so kicking it there meant the home
   // nudge could not be RIGHT until a whole readiness cycle after the storage
@@ -1200,6 +1226,7 @@ export const installSendSpy = () => {
 
   installed = {
     dispose: () => {
+      disposeLookMark();
       unsubTicker();
       unsubApiCtx();
       removeButton();

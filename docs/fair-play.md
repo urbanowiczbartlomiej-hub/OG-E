@@ -272,6 +272,16 @@ universe snapshot catches up. No request is made for it — it piggy-backs on th
 checkTarget XHR the game fires itself and on galaxy pages the player browses —
 and it sends nothing: it only removes a proposal, the next one is still one tap.
 
+## Spyglass: Look row marks in the galaxy view — classification (GREEN)
+
+**Allowed** (display of what the page already shows, §5). When the player taps
+the Spyglass button's Look, the galaxy view it opens marks the rows the visit is
+about — a watched player's bodies, or a newcomer in one of the player's own
+systems — with a colour bar and one word. It is the same navigation the tap
+always made (one tap, one system); the mark adds no request, clicks nothing,
+reads nothing the rendered table does not already hold, and disappears once the
+player moves on. Ordinary browsing of the galaxy view is left unmarked.
+
 ## Free-slot outlook under Positions — classification (GREEN)
 
 **Allowed** (a calculator over data OG-E already holds, §5 / §6). The
