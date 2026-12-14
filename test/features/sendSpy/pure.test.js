@@ -371,6 +371,30 @@ describe('deriveSpy — look-first doctrine + reports', () => {
     expect(ctx.remaining).toBe(2);
   });
 
+  it('a watch look carries the slots it is about (deduped, ascending) for the galaxy row marks', () => {
+    const ctx = deriveSpy(env({
+      players: ['42'],
+      universePlanets: [
+        { coords: '1:2:9', player: 42 },
+        { coords: '1:2:3', player: 42, hasMoon: true },
+      ],
+      spiedByPlayer: { 42: { '1:2:3': tsSecAgo(60_000), '1:2:9': tsSecAgo(60_000) } },
+      galaxyMode: {},
+    }));
+    expect(ctx.proposal).toBe('look');
+    expect(ctx.look?.positions).toEqual([3, 9]);
+  });
+
+  it('a look with no body list (patrol) carries no positions', () => {
+    const ctx = deriveSpy(env({
+      patrolLooks: [
+        { galaxy: 7, system: 7, label: '7:7', bodies: [], worst: 'none', priority: 0.4, why: 'patrol · 2 slots' },
+      ],
+    }));
+    expect(ctx.proposal).toBe('look');
+    expect(ctx.look?.positions).toBeUndefined();
+  });
+
   it('reports close the loop: both plans empty + un-ingested session send', () => {
     const ctx = deriveSpy(doneEnv({ '1:2:3': NOW - 5 * 60_000 }));
     expect(ctx.proposal).toBe('reports');
