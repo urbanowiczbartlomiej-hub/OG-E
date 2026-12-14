@@ -4,6 +4,16 @@ All notable changes to this project will be documented here. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 version numbers follow [Semantic Versioning](https://semver.org).
 
+## [1.82.0] — 2026-12-14
+
+### Added
+
+- **Spyglass Look marks the rows it came for.** After a Look tap the galaxy
+  view highlights the rows the visit is about: **watch** (orange) on the bodies
+  of a player you watch, **new** (blue) on a newcomer who moved into one of
+  your own systems. The marks go away once you move on to another system, and
+  ordinary browsing of the galaxy view stays unmarked.
+
 ## [1.81.0] — 2026-12-12
 
 ### Added
