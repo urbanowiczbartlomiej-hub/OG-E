@@ -4,6 +4,32 @@ All notable changes to this project will be documented here. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 version numbers follow [Semantic Versioning](https://semver.org).
 
+## [1.83.0] — 2026-12-19
+
+### Added
+
+- **Travel mission on the fleet form.** OGame's new **Travel** mission is the
+  fleet-save flight to position 16 now that Espionage there is refused, but
+  AntiGameReborn does not offer it yet. OG-E adds a Travel icon to AGR's
+  mission bar on the second fleet step; it lights up when the game allows the
+  mission for your target.
+- **Fleet save to position 16 picks Travel.** When you use AGR's Fleet save
+  routine with position 16 as the target, Travel is selected for you — AGR
+  alone would stay on the refused Espionage, or quietly switch to Expedition.
+  Pick another mission and it stays; sending is still your click. The Fleet
+  reminder button uses the same routine, so it gets Travel too.
+- Both step aside by themselves once AGR supports the mission.
+
+### Fixed
+
+- **Phone reminders work again.** Since 16 December ntfy.sh refuses messages
+  sent from a browser tab of another website, so no reminder could be set or
+  cancelled and the game showed "Reminder not scheduled — ntfy could not be
+  reached" although the access token was valid. OG-E now sends them without
+  the page's address. This needs one new permission,
+  `declarativeNetRequestWithHostAccess`, used by a single fixed rule for
+  ntfy.sh only — see [PRIVACY.md](PRIVACY.md).
+
 ## [1.82.0] — 2026-12-14
 
 ### Added
