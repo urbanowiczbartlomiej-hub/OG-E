@@ -431,14 +431,54 @@ return time nobody else can read.
 **Espionage to position 16 is gone (2026-12 patch).** Until then the game
 allowed expedition *or espionage* at 16, and a small espionage to 16 was the
 standard phalanx-proof shuffle — a short round trip that targets no player.
-Since the 2026-12 patch the game no longer accepts Espionage to 16; only the
-expedition remains there. Whether it comes back is unknown. Anything older that
-says "espionage → 16" (the marker table below, old fleet-save notes) describes
-the pre-patch game: such fleets can no longer be launched, so a fleet bound for
-16 today is an expedition. The nearest replacement for a short own-body
-shuffle is a **Deployment between a planet and its own moon** (same slot,
-moon-side invisible to phalanx) — but it is one-way: the fleet stays on the
-other body unless recalled.
+Since the 2026-12 patch the game no longer accepts Espionage to 16. Anything
+older that says "espionage → 16" (the marker table below, old fleet-save notes)
+describes the pre-patch game: such fleets can no longer be launched.
+
+**Travel (mission 16) replaces it.** The same patch added a mission the game
+calls `MISSION_TRAVEL`, id **16** ("Podróż" in the PL client): fly to the
+coordinates and back, with no event at the target. Observed on the fleet form
+(2026-12, test universe):
+
+- For a target at position 16 the target check returns exactly two allowed
+  missions, `orders[15]` (Expedition) and `orders[16]` (Travel); the target is
+  named "boundless space" as before.
+- Travel has **no holding time** (the holding / expedition-time row stays
+  hidden) and **cargo is allowed**, so resources can ride along — it is a full
+  fleet-save, not just a ship shuffle.
+- It is a plain round trip: total flight = 2 × one-way, where an expedition
+  to the same slot adds its holding time on top.
+- The native form has a normal mission button for it (`#button16` /
+  `#missionButton16`), shown like any other when `orders[16]` is true.
+
+- In the event list a Travel fleet's return leg is an ordinary own-fleet row:
+  `data-mission-type="16"`, `data-return-flight="true"`, a `.friendly`
+  countdown, origin = the launching body, destination = the position-16
+  coords; the mission tooltip reads "Travel (R)". So anything that keys on
+  "own round-trip return leg" (fleet-save detection, landing markers) treats
+  it exactly like the old Espionage → 16.
+
+- Both legs are listed from the moment of the send, like any round trip: an
+  outbound row and a return row whose `eventRow-` id is the outbound's + 1
+  (observed: outbound arriving at `sent + 973 s`, return at `sent + 1946 s`
+  — exactly twice the one-way time, nothing spent at the destination).
+
+Not yet observed: which other targets allow Travel (only position 16 was
+checked).
+
+A **Deployment between a planet and its own moon** (same slot, moon-side
+invisible to phalanx) remains the other short own-body shuffle — but it is
+one-way: the fleet stays on the other body unless recalled.
+
+**AGR 13.2.0 does not know mission 16.** Its fleet2 panel replaces the native
+one and builds the mission bar from a fixed list without 16; its Fleet save
+option offers missions 1–9 and 15 only. On fleet2 its Fleet save routine keeps
+a position-16 mission only when it is Expedition or Espionage, and it accepts
+Espionage at all only when the body has probes — so "Espionage → 16" now ends
+either on a mission the game refuses, or (no probes on the body) on AGR's
+**Expedition fallback with the send enabled**. AGR does accept mission 16 once
+picked, because it validates the pick against the target check's `orders` map
+alone; it also takes an initial pick from a `mission=` page-URL parameter.
 
 ## How OG-E maps this to planet markers
 
