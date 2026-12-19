@@ -32,6 +32,9 @@ console.log('copy-static: populating dist/ ...');
 mkdirSync(resolve(ROOT, 'dist'), { recursive: true });
 copy('manifest.json', 'dist/manifest.json');
 copy('src/dashboard.html', 'dist/dashboard.html');
+// The manifest's declarativeNetRequest ruleset (see the "Publishing needs no
+// web origin" note in src/sync/ntfyReconciler.js).
+copy('src/dnr/ntfy.json', 'dist/dnr/ntfy.json');
 // Only the three sizes the manifest references. The 500×500
 // `icon.png` master stays in the repo as source material but never
 // ships — it's an 87 KB asset that the browser never resolves.

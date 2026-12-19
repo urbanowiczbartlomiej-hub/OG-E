@@ -153,6 +153,25 @@ const POLL_ALL_PRIORITIES = '1,2,3,4,5';
 export const ntfyAuthParam = (token) =>
   'auth=' + btoa('Bearer ' + token).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
+// # Publishing needs no web origin (the declarativeNetRequest rule)
+//
+// Since 2026-12-16 ntfy.sh refuses every WRITE (POST / PUT / DELETE) that
+// carries a foreign `Origin` or `Referer` header — HTTP 403
+// `{"code":40399,"error":"blocked","origin":"ntlb"}`, sent WITHOUT CORS
+// headers, so `fetch` rejects with a bare "Failed to fetch" and the status is
+// never visible here. An access token makes no difference; reads (the queue
+// poll, `/v1/account`) are not affected, which is why a token still validates
+// while nothing can be scheduled. Measured: no Origin → 200; any Origin (game
+// host, an extension origin) or a Referer alone → 403; ntfy's own origin → 200.
+//
+// A content script cannot omit `Origin` (it is a forbidden header), and an
+// extension page sends its own extension origin — equally refused. So the
+// manifest ships one static declarativeNetRequest rule (`src/dnr/ntfy.json`)
+// that removes `Origin` and `Referer` from write requests to `https://ntfy.sh/`.
+// With `declarativeNetRequestWithHostAccess` it only applies where OG-E holds
+// host access to the initiator too: game tabs and OG-E's own pages. The publish
+// and cancel calls below rely on it and need no change of their own.
+
 /** Per-request timeout for the ntfy queue poll and publish. */
 const NTFY_TIMEOUT_MS = 30_000;
 

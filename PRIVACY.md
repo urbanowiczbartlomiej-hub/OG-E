@@ -101,6 +101,13 @@ service [ntfy.sh](https://ntfy.sh):
   reads in-game, only triggered by your click from the dashboard page.
 - `host: api.github.com` — only used when you enable gist sync.
 - `host: ntfy.sh` — only used when you enable fleet-landing reminders.
+- `declarativeNetRequestWithHostAccess` — one fixed rule, for ntfy.sh only:
+  it removes the `Origin` and `Referer` headers from OG-E's write requests
+  (schedule / cancel a reminder) to `https://ntfy.sh/`. Since 2026-12-16
+  ntfy.sh rejects writes that carry another website's origin, which a
+  browser adds to every such request. The rule reads nothing, blocks
+  nothing and touches no other site; as a side effect ntfy.sh no longer
+  sees which game server the request came from in those headers.
 
 ## Contact
 
