@@ -34,7 +34,7 @@ describe('the ntfy.sh header rule', () => {
     expect(copyStatic).toContain(`copy('${RULE_SRC}', 'dist/${path}')`);
   });
 
-  it('only removes Origin and Referer — nothing is blocked or redirected', () => {
+  it('only removes the cross-site request headers — nothing is blocked or redirected', () => {
     expect(rules).toHaveLength(1);
     const [{ action }] = rules;
     expect(action.type).toBe('modifyHeaders');
@@ -42,6 +42,9 @@ describe('the ntfy.sh header rule', () => {
     expect(action.requestHeaders).toEqual([
       { header: 'origin', operation: 'remove' },
       { header: 'referer', operation: 'remove' },
+      { header: 'sec-fetch-site', operation: 'remove' },
+      { header: 'sec-fetch-mode', operation: 'remove' },
+      { header: 'sec-fetch-dest', operation: 'remove' },
     ]);
   });
 
