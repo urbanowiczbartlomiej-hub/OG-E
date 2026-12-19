@@ -164,10 +164,17 @@ export const ntfyAuthParam = (token) =>
 // while nothing can be scheduled. Measured: no Origin → 200; any Origin (game
 // host, an extension origin) or a Referer alone → 403; ntfy's own origin → 200.
 //
-// A content script cannot omit `Origin` (it is a forbidden header), and an
-// extension page sends its own extension origin — equally refused. So the
-// manifest ships one static declarativeNetRequest rule (`src/dnr/ntfy.json`)
-// that removes `Origin` and `Referer` from write requests to `https://ntfy.sh/`.
+// The block also keys on Fetch Metadata: measured 2026-12-19 (later the same
+// day), a write with NO Origin but `Sec-Fetch-Site: cross-site` → 403, while
+// `Sec-Fetch-Mode: cors` or `Sec-Fetch-Dest: empty` alone → 200. Whether that
+// check was there from the start or added that day is unknown — the first
+// measurements did not send it.
+//
+// A content script cannot omit any of these (they are forbidden headers the
+// browser sets itself), and an extension page sends its own extension origin —
+// equally refused. So the manifest ships one static declarativeNetRequest rule
+// (`src/dnr/ntfy.json`) that removes `Origin`, `Referer` and the three
+// `Sec-Fetch-*` headers from write requests to `https://ntfy.sh/`.
 // With `declarativeNetRequestWithHostAccess` it only applies where OG-E holds
 // host access to the initiator too: game tabs and OG-E's own pages. The publish
 // and cancel calls below rely on it and need no change of their own.

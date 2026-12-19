@@ -10,8 +10,8 @@ scripts, plus a manual "Refresh" button on the player-tracking dashboard,
 which fetches the same public /api/*.xml statistics with credentials
 omitted), api.github.com (opt-in gist sync), ntfy.sh (opt-in fleet-landing
 reminders). declarativeNetRequestWithHostAccess: one static rule
-(dnr/ntfy.json) that removes the Origin and Referer request headers from
-POST/PUT/DELETE requests to https://ntfy.sh/ only - ntfy.sh rejects writes
-carrying a foreign web origin since 2026-12-16; nothing is blocked,
+(dnr/ntfy.json) that removes the Origin, Referer and Sec-Fetch-* request
+headers from POST/PUT/DELETE requests to https://ntfy.sh/ only - ntfy.sh
+rejects writes marked as cross-site by the browser since 2026-12-16; nothing is blocked,
 redirected or read, and no other host is matched. All outbound traffic is user-initiated and goes only to those
 hosts; no telemetry, no analytics. See PRIVACY.md in source.zip for detail.

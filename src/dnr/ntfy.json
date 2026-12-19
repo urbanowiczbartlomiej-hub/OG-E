@@ -6,7 +6,10 @@
       "type": "modifyHeaders",
       "requestHeaders": [
         { "header": "origin", "operation": "remove" },
-        { "header": "referer", "operation": "remove" }
+        { "header": "referer", "operation": "remove" },
+        { "header": "sec-fetch-site", "operation": "remove" },
+        { "header": "sec-fetch-mode", "operation": "remove" },
+        { "header": "sec-fetch-dest", "operation": "remove" }
       ]
     },
     "condition": {
