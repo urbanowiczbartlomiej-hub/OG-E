@@ -78,6 +78,11 @@ describe('fleetSaveLabelFor', () => {
     expect(fleetSaveLabelFor(paint(row({ id: '1', mission: '15', ret: 'true', arrival: '1', ships: '1', origin: '7:281:15' }))))
       .toBe('Expedition → [7:281:15]');
   });
+
+  it('names a Travel (mission 16) return leg, the position-16 fleet-save', () => {
+    expect(fleetSaveLabelFor(paint(row({ id: '1', mission: '16', ret: 'true', arrival: '1', ships: '1', origin: '8:84:15' }))))
+      .toBe('Travel → [8:84:15]');
+  });
 });
 
 describe('fleetRowMeta', () => {
