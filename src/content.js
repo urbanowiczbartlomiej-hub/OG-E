@@ -89,6 +89,7 @@ import { installAgrLogo } from './features/agrLogo.js';
 import { installAgrGuard } from './features/agrGuard.js';
 import { installFleetdispatchShortcut } from './features/fleetdispatchShortcut.js';
 import { installManualFsMark } from './features/manualFsMark/index.js';
+import { installTravelMission } from './features/travelMission.js';
 import { installEventMenuHighlight } from './features/eventMenuHighlight.js';
 import { installTraderMenuHighlight } from './features/traderMenuHighlight.js';
 import { installGalaxyNavPanel } from './features/galaxyNavPanel.js';
@@ -359,6 +360,12 @@ const installDomFeatures = () => {
   // frame only: fleetdispatch is the top-level page, so the MutationObserver
   // never needs to run in OGame's embedded iframes.
   if (window.top === window.self) safeInstall('manualFsMark', installManualFsMark);
+
+  // Travel mission (id 16) on AGR's fleet2 — AGR's mission bar does not list
+  // it, so add the missing pick, and select it when AGR's Fleet save routine
+  // aims at position 16 (where the game no longer accepts Espionage). Selects
+  // only; the send stays the player's click. Top frame only, like the above.
+  if (window.top === window.self) safeInstall('travelMission', installTravelMission);
 
   // Settings panel — hooks into AGR's options menu. AGR is a hard
   // dependency; if AGR isn't present the install skips silently

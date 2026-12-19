@@ -71,6 +71,19 @@ export const MISSION_TRANSPORT = 3;
 export const MISSION_ESPIONAGE = 6;
 /** Game's `mission` parameter for debris-field harvest (recycle) sends. */
 export const MISSION_HARVEST = 8;
+/**
+ * Game's `mission` parameter for Travel ("Podróż", `MISSION_TRAVEL` in the
+ * game's own fleetHelper) — fly to the coordinates and back, nothing happens
+ * there. Offered at position 16 since the 2026-12 patch, as the replacement
+ * for the Espionage-to-16 fleet-save. See docs/ogame-fleet-mechanics.md.
+ */
+export const MISSION_TRAVEL = 16;
+
+/**
+ * System position 16 — "boundless space", the expedition slot. Nobody can sit
+ * there and it cannot be phalanxed, so it is the fleet-save destination.
+ */
+export const POSITION_DEEP_SPACE = 16;
 
 /**
  * Missions a Daily Run route may fly, in display order (deployment — the

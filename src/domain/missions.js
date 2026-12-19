@@ -10,11 +10,11 @@
 // and `features/threatHighlight/pure.js` documents its aggressive subset
 // (`ATTACK_MISSION_TYPES`) against it.
 //
-// Ids are the game's own (1 Attack … 15 Expedition); kept verbatim.
+// Ids are the game's own (1 Attack … 15 Expedition, 16 Travel); kept verbatim.
 
 /** English mission-type names, keyed by the game's `data-mission-type` id. */
 export const MISSION_NAMES = /** @type {Record<string, string>} */ ({
   1: 'Attack', 2: 'ACS attack', 3: 'Transport', 4: 'Deployment',
   5: 'ACS defend', 6: 'Espionage', 7: 'Colonisation', 8: 'Recycle',
-  9: 'Moon destruction', 15: 'Expedition',
+  9: 'Moon destruction', 15: 'Expedition', 16: 'Travel',
 });

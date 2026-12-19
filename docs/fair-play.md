@@ -261,6 +261,28 @@ written:
 Neither reads anything new (the event list and the fleet form already on the
 page) nor sends anything the player didn't tap.
 
+## Travel mission on AGR's fleet form — classification (GREEN)
+
+**Allowed** (§1.1, one click = at most one game action; §1.5, no shortcut
+around the fleet-dispatch flow). Sorted before any code was written:
+
+- **The Travel pick** — the game's own fleet form offers the Travel mission
+  (id 16) at position 16, but AGR's replacement panel does not list it. OG-E
+  adds the one missing mission pick to AGR's mission bar, shown as available
+  only while the game's own target check allows it. A click selects the
+  mission, exactly like the bar's other icons. It restores a control the game
+  already has; it is not a new way to play.
+- **The Fleet save substitution** — when the form was filled by AGR's Fleet
+  save routine, the target is position 16 and the game allows Travel, OG-E
+  selects Travel once. The game refuses Espionage there since the 2026-12
+  patch, so without this the routine is left on a refused mission or on AGR's
+  Expedition fallback. A mission the player then picks by hand stands.
+
+Both only change which mission is selected in the form already on screen.
+Neither dispatches, queues or chains anything: the send is still the player's
+own click on the dispatch button. It reads nothing new — the target check is
+the request the game (and AGR) already make.
+
 ## Spyglass: gone-body marks — classification (GREEN)
 
 **Allowed** (reads only what the game already sent the player, §5 / §6). When
